@@ -10,7 +10,7 @@
     "test": "node --test src/app.test.ts",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
-    "db:migrate": "prisma migrate dev",
+    "db:migrate": "prisma migrate dev --name init",
     "db:seed": "prisma db seed"
   },
   "dependencies": {
