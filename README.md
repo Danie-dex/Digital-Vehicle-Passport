@@ -37,11 +37,13 @@ The API runs at <http://localhost:5000>. Check
 
 Run the backend health-route tests with `npm test` from `backend/`.
 
-Set `DATABASE_URL` in `backend/.env` to a PostgreSQL connection string before
-expecting the health endpoint to verify the database. Prisma CLI operations
-also use `DIRECT_URL` when supplied (for example, a direct Supabase connection
-for migrations). Obtain these connection strings from the database provider;
-the Supabase API URL and API keys are not PostgreSQL connection strings.
+Set `DATABASE_URL` in the repository-root `.env` or `backend/.env` to a
+PostgreSQL connection string before expecting the health endpoint to verify
+the database. `backend/.env` takes precedence when both files define a
+variable. Prisma CLI operations also use `DIRECT_URL` when supplied (for
+example, a direct Supabase connection for migrations). Obtain these connection
+strings from the database provider; the Supabase API URL and API keys are not
+PostgreSQL connection strings.
 
 `npm run db:validate` validates the Prisma schema. `npm run db:migrate` applies
 the initial schema, `npm run db:seed` creates the system roles, and

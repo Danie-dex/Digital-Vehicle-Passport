@@ -1,5 +1,7 @@
-import 'dotenv/config'
 import { z } from 'zod'
+import { loadEnvironment } from './load-env.ts'
+
+loadEnvironment()
 
 const environmentSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),

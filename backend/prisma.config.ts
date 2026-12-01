@@ -1,5 +1,7 @@
-import 'dotenv/config'
 import { defineConfig } from 'prisma/config'
+import { loadEnvironment } from './src/config/load-env.ts'
+
+loadEnvironment()
 
 const databaseUrl = process.env.DIRECT_URL || process.env.DATABASE_URL
 
