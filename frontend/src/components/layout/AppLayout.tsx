@@ -13,9 +13,19 @@ import {
   X,
   CarFront,
 } from 'lucide-react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import type { LucideIcon } from 'lucide-react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useAuth } from '../../auth/useAuth'
+import type { AuthRole } from '../../services/auth'
 
-const navigation = [
+type NavigationLink = {
+  label: string
+  to: string
+  icon: LucideIcon
+  roles?: AuthRole[]
+}
+
+const navigation: { label: string; links: NavigationLink[] }[] = [
   {
     label: 'Overview',
     links: [
@@ -27,16 +37,26 @@ const navigation = [
   {
     label: 'Records',
     links: [
-      { label: 'Submit an event', to: '/events/new', icon: FilePlus2 },
-      { label: 'Review queue', to: '/review/events', icon: ClipboardCheck },
+      {
+        label: 'Submit an event',
+        to: '/events/new',
+        icon: FilePlus2,
+        roles: ['CONTRIBUTOR', 'ADMIN'],
+      },
+      {
+        label: 'Review queue',
+        to: '/review/events',
+        icon: ClipboardCheck,
+        roles: ['REVIEWER', 'ADMIN'],
+      },
     ],
   },
   {
     label: 'Administration',
     links: [
-      { label: 'Contributors', to: '/admin/contributors', icon: Users },
-      { label: 'User access', to: '/admin/users', icon: Settings },
-      { label: 'Audit log', to: '/admin/audit', icon: Activity },
+      { label: 'Contributors', to: '/admin/contributors', icon: Users, roles: ['ADMIN'] },
+      { label: 'User access', to: '/admin/users', icon: Settings, roles: ['ADMIN'] },
+      { label: 'Audit log', to: '/admin/audit', icon: Activity, roles: ['ADMIN'] },
     ],
   },
 ]
@@ -54,8 +74,21 @@ function getWorkspaceTitle(pathname: string): string {
 
 export function AppLayout() {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [logoutError, setLogoutError] = useState<string | null>(null)
   const location = useLocation()
+  const navigate = useNavigate()
+  const { user, logout } = useAuth()
   const workspaceTitle = getWorkspaceTitle(location.pathname)
+
+  async function handleLogout() {
+    setLogoutError(null)
+    try {
+      await logout()
+      navigate('/login', { replace: true })
+    } catch {
+      setLogoutError('Unable to sign out. Please try again.')
+    }
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 lg:pl-72">
@@ -103,50 +136,59 @@ export function AppLayout() {
           </Link>
 
           <nav aria-label="Workspace sections" className="mt-8 flex-1 space-y-7">
-            {navigation.map((section) => (
-              <section aria-label={section.label} key={section.label}>
-                <h2 className="mb-2 px-3 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
-                  {section.label}
-                </h2>
-                <ul className="space-y-1">
-                  {section.links.map(({ icon: Icon, label, to }) => (
-                    <li key={to}>
-                      <NavLink
-                        className={({ isActive }) =>
-                          `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition ${
-                            isActive
-                              ? 'bg-cyan-300/10 font-medium text-cyan-200'
-                              : 'text-slate-400 hover:bg-slate-900 hover:text-white'
-                          }`
-                        }
-                        onClick={() => setMenuOpen(false)}
-                        to={to}
-                      >
-                        <Icon aria-hidden="true" size={18} />
-                        {label}
-                      </NavLink>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
+            {navigation.map((section) => {
+              const links = section.links.filter(
+                (link) =>
+                  !link.roles || link.roles.some((role) => user?.roles.includes(role)),
+              )
+              if (links.length === 0) return null
+
+              return (
+                <section aria-label={section.label} key={section.label}>
+                  <h2 className="mb-2 px-3 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
+                    {section.label}
+                  </h2>
+                  <ul className="space-y-1">
+                    {links.map(({ icon: Icon, label, to }) => (
+                      <li key={to}>
+                        <NavLink
+                          className={({ isActive }) =>
+                            `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition ${
+                              isActive
+                                ? 'bg-cyan-300/10 font-medium text-cyan-200'
+                                : 'text-slate-400 hover:bg-slate-900 hover:text-white'
+                            }`
+                          }
+                          onClick={() => setMenuOpen(false)}
+                          to={to}
+                        >
+                          <Icon aria-hidden="true" size={18} />
+                          {label}
+                        </NavLink>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )
+            })}
           </nav>
 
           <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
             <div className="flex items-center gap-2 text-sm font-medium text-slate-200">
               <Activity aria-hidden="true" className="text-cyan-300" size={16} />
-              Development preview
+              Signed in
             </div>
             <p className="mt-2 text-xs leading-5 text-slate-500">
-              Sign-in and role enforcement are planned for the authentication sprint.
+              {user?.fullName}
             </p>
-            <Link
+            <p className="mt-1 text-xs text-slate-500">{user?.roles.join(', ')}</p>
+            <button
               className="mt-3 inline-flex text-sm font-medium text-cyan-300 hover:text-cyan-200"
-              onClick={() => setMenuOpen(false)}
-              to="/login"
+              onClick={() => void handleLogout()}
+              type="button"
             >
-              Sign-in preview
-            </Link>
+              Sign out
+            </button>
           </div>
         </div>
       </aside>
@@ -180,23 +222,33 @@ export function AppLayout() {
                 </p>
               </div>
             </div>
-            <Link
-              className="rounded-lg border border-slate-700 px-3 py-2 text-sm font-medium text-slate-200 transition hover:border-cyan-300 hover:text-cyan-200"
-              to="/login"
-            >
-              Sign in
-            </Link>
+            <div className="flex items-center gap-3">
+              <span className="hidden text-sm text-slate-400 sm:inline">{user?.fullName}</span>
+              <button
+                className="rounded-lg border border-slate-700 px-3 py-2 text-sm font-medium text-slate-200 transition hover:border-cyan-300 hover:text-cyan-200"
+                onClick={() => void handleLogout()}
+                type="button"
+              >
+                Sign out
+              </button>
+            </div>
           </div>
         </header>
+
+        {logoutError && (
+          <p aria-live="polite" className="mx-auto mt-4 max-w-7xl px-4 text-sm text-rose-200" role="alert">
+            {logoutError}
+          </p>
+        )}
 
         <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
           <div
             className="mb-8 rounded-xl border border-amber-300/20 bg-amber-300/5 px-4 py-3 text-sm leading-6 text-amber-100/90"
             role="note"
           >
-            Preview only: these screens do not yet read or change vehicle,
-            account, or review data. Authentication and permissions are not
-            active.
+            Vehicle, account, and review data screens remain previews. Sign-in
+            and role access are active, but the related business APIs are not
+            connected yet.
           </div>
           <Outlet />
         </main>

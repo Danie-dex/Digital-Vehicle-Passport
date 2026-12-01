@@ -1,0 +1,57 @@
+import axios from 'axios'
+import { apiClient } from './api'
+
+export type AuthRole =
+  | 'VISITOR'
+  | 'OWNER'
+  | 'CONTRIBUTOR'
+  | 'REVIEWER'
+  | 'ADMIN'
+
+export type AuthUser = {
+  id: string
+  fullName: string
+  email: string
+  phone: string | null
+  roles: AuthRole[]
+  createdAt: string
+}
+
+type AuthResponse = {
+  success: true
+  data: { user: AuthUser }
+}
+
+export async function getCurrentUser(): Promise<AuthUser | null> {
+  try {
+    const response = await apiClient.get<AuthResponse>('/auth/me')
+    return response.data.data.user
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.status === 401) {
+      return null
+    }
+
+    throw error
+  }
+}
+
+export async function registerAccount(input: {
+  fullName: string
+  email: string
+  password: string
+}): Promise<AuthUser> {
+  const response = await apiClient.post<AuthResponse>('/auth/register', input)
+  return response.data.data.user
+}
+
+export async function signIn(input: {
+  email: string
+  password: string
+}): Promise<AuthUser> {
+  const response = await apiClient.post<AuthResponse>('/auth/login', input)
+  return response.data.data.user
+}
+
+export async function signOut(): Promise<void> {
+  await apiClient.post('/auth/logout')
+}

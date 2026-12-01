@@ -9,10 +9,13 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { EmptyState } from '../components/shared/EmptyState'
 import { PageHeader } from '../components/shared/PageHeader'
+import { useAuth } from '../auth/useAuth'
+import { getApiErrorMessage } from '../services/api'
 
 const secondaryButtonClass =
   'inline-flex items-center justify-center gap-2 rounded-lg border border-slate-700 px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:border-cyan-300/70 hover:text-cyan-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300'
@@ -363,10 +366,10 @@ export function UserManagementPage() {
       <PageHeader
         eyebrow="Administrator workspace"
         title="User access"
-        description="Account activation and role management will be available to authorized administrators."
+        description="Account activation is enforced by the administrator API; this user-list screen is not connected yet."
       />
       <EmptyState
-        description="User management requires the authentication and authorization sprint."
+        description="User records are not loaded here yet. Account activation changes can be made through the protected API."
         icon={<Users aria-hidden="true" size={22} />}
         title="User data unavailable"
       />
@@ -393,6 +396,37 @@ export function AuditLogPage() {
 
 export function SignInPage({ mode }: { mode: 'login' | 'register' }) {
   const isLogin = mode === 'login'
+  const navigate = useNavigate()
+  const { login, register, loading: authLoading } = useAuth()
+  const [fullName, setFullName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError(null)
+    setSubmitting(true)
+
+    try {
+      if (isLogin) {
+        await login({ email, password })
+      } else {
+        await register({ fullName, email, password })
+      }
+      navigate('/dashboard', { replace: true })
+    } catch (submitError) {
+      setError(
+        getApiErrorMessage(
+          submitError,
+          isLogin ? 'Unable to sign in.' : 'Unable to create your account.',
+        ),
+      )
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   return (
     <main className="grid min-h-screen place-items-center bg-slate-950 px-4 py-10 text-slate-100">
@@ -407,19 +441,83 @@ export function SignInPage({ mode }: { mode: 'login' | 'register' }) {
           {isLogin ? 'Sign in' : 'Create an account'}
         </h1>
         <p className="mt-3 text-sm leading-6 text-slate-400">
-          Account access is planned for the authentication sprint. This form is
-          not connected to an authentication API.
+          {isLogin
+            ? 'Sign in to access your vehicle passport workspace.'
+            : 'Create an owner account to get started.'}
         </p>
-        <form className="mt-7 space-y-5">
-          {!isLogin && <FormField label="Full name" placeholder="Your name" />}
-          <FormField label="Email address" placeholder="you@example.com" type="email" />
-          <FormField label="Password" placeholder="Password" type="password" />
+        <form className="mt-7 space-y-5" onSubmit={handleSubmit}>
+          {!isLogin && (
+            <div>
+              <label className="block text-sm font-medium text-slate-200" htmlFor="full-name">
+                Full name
+              </label>
+              <input
+                autoComplete="name"
+                className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-600 focus:border-cyan-300 focus:outline-none focus:ring-2 focus:ring-cyan-300/20"
+                id="full-name"
+                maxLength={160}
+                minLength={2}
+                onChange={(event) => setFullName(event.target.value)}
+                required
+                value={fullName}
+              />
+            </div>
+          )}
+          <div>
+            <label className="block text-sm font-medium text-slate-200" htmlFor="auth-email">
+              Email address
+            </label>
+            <input
+              autoComplete="email"
+              className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-600 focus:border-cyan-300 focus:outline-none focus:ring-2 focus:ring-cyan-300/20"
+              id="auth-email"
+              onChange={(event) => setEmail(event.target.value)}
+              required
+              type="email"
+              value={email}
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-slate-200" htmlFor="auth-password">
+              Password
+            </label>
+            <input
+              autoComplete={isLogin ? 'current-password' : 'new-password'}
+              className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-600 focus:border-cyan-300 focus:outline-none focus:ring-2 focus:ring-cyan-300/20"
+              id="auth-password"
+              minLength={isLogin ? undefined : 12}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+              type="password"
+              value={password}
+            />
+            {!isLogin && (
+              <p className="mt-1.5 text-xs text-slate-500">
+                Use at least 12 characters.
+              </p>
+            )}
+          </div>
+          {error && (
+            <p
+              aria-live="polite"
+              className="rounded-lg border border-rose-300/20 bg-rose-300/5 p-3 text-sm text-rose-200"
+              role="alert"
+            >
+              {error}
+            </p>
+          )}
           <button
-            className={`${primaryButtonClass} w-full cursor-not-allowed opacity-50`}
-            disabled
-            type="button"
+            className={`${primaryButtonClass} w-full disabled:cursor-wait disabled:opacity-60`}
+            disabled={submitting || authLoading}
+            type="submit"
           >
-            Authentication API not connected
+            {authLoading
+              ? 'Checking session…'
+              : submitting
+              ? 'Please wait…'
+              : isLogin
+                ? 'Sign in'
+                : 'Create account'}
           </button>
         </form>
         <p className="mt-6 text-center text-sm text-slate-400">

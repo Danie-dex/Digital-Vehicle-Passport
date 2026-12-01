@@ -7,7 +7,9 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { Link, Route, Routes } from 'react-router-dom'
+import { Link, Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { AuthProvider } from './auth/AuthContext'
+import { useAuth } from './auth/useAuth'
 import { AppLayout } from './components/layout/AppLayout'
 import {
   AuditLogPage,
@@ -23,6 +25,7 @@ import {
   VerificationPage,
 } from './pages/WorkspacePages'
 import { getApiHealth, type ApiHealth } from './services/health'
+import type { AuthRole } from './services/auth'
 
 function LandingPage() {
   const [health, setHealth] = useState<ApiHealth>()
@@ -208,6 +211,85 @@ function NotFoundPage() {
   )
 }
 
+function PublicVerificationPage() {
+  return (
+    <main className="min-h-screen bg-slate-950 px-4 py-6 text-slate-100 sm:px-6">
+      <header className="mx-auto flex max-w-7xl items-center justify-between">
+        <Link className="text-sm font-medium text-cyan-300 hover:text-cyan-200" to="/">
+          Digital Vehicle Passport
+        </Link>
+        <Link className="text-sm font-medium text-slate-300 hover:text-white" to="/login">
+          Sign in
+        </Link>
+      </header>
+      <section className="mx-auto mt-10 max-w-7xl">
+        <VerificationPage />
+      </section>
+    </main>
+  )
+}
+
+function RequireAuthentication() {
+  const { user, loading, loadError, refresh } = useAuth()
+
+  if (loading) {
+    return <AuthStatusPage message="Checking your sign-in…" />
+  }
+  if (loadError) {
+    return (
+      <AuthStatusPage
+        action={refresh}
+        message={loadError}
+        title="Unable to check your sign-in"
+      />
+    )
+  }
+  if (!user) {
+    return <Navigate replace to="/login" />
+  }
+
+  return <Outlet />
+}
+
+function RequireRoles({ roles }: { roles: AuthRole[] }) {
+  const { user } = useAuth()
+  if (!user) {
+    return <Navigate replace to="/login" />
+  }
+  if (!roles.some((role) => user.roles.includes(role))) {
+    return <AuthStatusPage message="Your account does not have access to this area." title="Access denied" />
+  }
+  return <Outlet />
+}
+
+function AuthStatusPage({
+  message,
+  title = 'Loading your account',
+  action,
+}: {
+  message: string
+  title?: string
+  action?: () => Promise<void>
+}) {
+  return (
+    <main className="grid min-h-screen place-items-center bg-slate-950 px-6 text-slate-100">
+      <section className="max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-7 text-center">
+        <h1 className="text-xl font-semibold text-white">{title}</h1>
+        <p className="mt-3 text-sm text-slate-400">{message}</p>
+        {action && (
+          <button
+            className="mt-5 rounded-lg bg-cyan-300 px-4 py-2 font-semibold text-slate-950"
+            onClick={() => void action()}
+            type="button"
+          >
+            Try again
+          </button>
+        )}
+      </section>
+    </main>
+  )
+}
+
 function StatusRow({
   icon,
   label,
@@ -266,32 +348,42 @@ function formatStorageStatus(status: ApiHealth['storage']['status'] | 'checking'
 
 function App() {
   return (
-    <Routes>
-      <Route element={<LandingPage />} path="/" />
-      <Route element={<SignInPage mode="login" />} path="/login" />
-      <Route element={<SignInPage mode="register" />} path="/register" />
-      <Route element={<AppLayout />}>
-        <Route element={<DashboardPage />} path="/dashboard" />
-        <Route element={<VehiclesPage />} path="/vehicles" />
-        <Route element={<VehicleRegistrationPage />} path="/vehicles/new" />
-        <Route element={<VehiclePassportPage />} path="/vehicles/:vehicleId" />
-        <Route
-          element={<EventSubmissionPage />}
-          path="/vehicles/:vehicleId/events/new"
-        />
-        <Route element={<EventSubmissionPage />} path="/events/new" />
-        <Route element={<ReviewQueuePage />} path="/review/events" />
-        <Route element={<VerificationPage />} path="/verify" />
-        <Route element={<VerificationPage />} path="/verify/:token" />
-        <Route
-          element={<ContributorManagementPage />}
-          path="/admin/contributors"
-        />
-        <Route element={<UserManagementPage />} path="/admin/users" />
-        <Route element={<AuditLogPage />} path="/admin/audit" />
-      </Route>
-      <Route element={<NotFoundPage />} path="*" />
-    </Routes>
+    <AuthProvider>
+      <Routes>
+        <Route element={<LandingPage />} path="/" />
+        <Route element={<SignInPage mode="login" />} path="/login" />
+        <Route element={<SignInPage mode="register" />} path="/register" />
+        <Route element={<PublicVerificationPage />} path="/verify" />
+        <Route element={<PublicVerificationPage />} path="/verify/:token" />
+        <Route element={<RequireAuthentication />}>
+          <Route element={<AppLayout />}>
+            <Route element={<DashboardPage />} path="/dashboard" />
+            <Route element={<VehiclesPage />} path="/vehicles" />
+            <Route element={<VehicleRegistrationPage />} path="/vehicles/new" />
+            <Route element={<VehiclePassportPage />} path="/vehicles/:vehicleId" />
+            <Route element={<RequireRoles roles={['CONTRIBUTOR', 'ADMIN']} />}>
+              <Route element={<EventSubmissionPage />} path="/events/new" />
+              <Route
+                element={<EventSubmissionPage />}
+                path="/vehicles/:vehicleId/events/new"
+              />
+            </Route>
+            <Route element={<RequireRoles roles={['REVIEWER', 'ADMIN']} />}>
+              <Route element={<ReviewQueuePage />} path="/review/events" />
+            </Route>
+            <Route element={<RequireRoles roles={['ADMIN']} />}>
+              <Route
+                element={<ContributorManagementPage />}
+                path="/admin/contributors"
+              />
+              <Route element={<UserManagementPage />} path="/admin/users" />
+              <Route element={<AuditLogPage />} path="/admin/audit" />
+            </Route>
+          </Route>
+        </Route>
+        <Route element={<NotFoundPage />} path="*" />
+      </Routes>
+    </AuthProvider>
   )
 }
 

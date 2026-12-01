@@ -46,6 +46,49 @@ The API runs at <http://localhost:5000>. Check
 
 Run the backend health-route tests with `npm test` from `backend/`.
 
+The API uses centralized JSON error responses, Zod request-validation
+middleware for routes as they are added, and a rate limit of 120 requests per
+15 minutes per client by default. Configure `RATE_LIMIT_WINDOW_MS` and
+`RATE_LIMIT_MAX_REQUESTS` in `backend/.env`; access logs omit query strings.
+
+## Authentication
+
+The authentication API provides `POST /api/auth/register`, `POST
+/api/auth/login`, `POST /api/auth/logout`, and `GET /api/auth/me`. Registration
+creates an active `OWNER` account. Passwords are bcrypt-hashed, and a signed
+15-minute JWT is stored in an HttpOnly, SameSite=Lax cookie. The API reloads
+account activation and roles from PostgreSQL for protected requests. Sign-out
+clears the browser cookie; any copied token expires within 15 minutes.
+Authenticated users can update their own name and phone with `PATCH
+/api/auth/me`.
+
+Generate a persistent secret for deployments and put it in `backend/.env`:
+
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+```
+
+Production startup requires `JWT_SECRET` with at least 32 characters. Local
+development generates an ephemeral secret when none is set, so sessions end
+when the backend restarts. Never expose this secret through a `VITE_` variable.
+Deploy the frontend and API on the same site so the `SameSite=Lax` session
+cookie is sent on credentialed API requests.
+The authentication endpoints have separate limits of five registration or
+login attempts per 15 minutes, in addition to the general API limit.
+
+Seed the system roles with `npm run db:seed`. To bootstrap the first
+administrator, register the account first, then run this operator-only command
+from `backend/`:
+
+```powershell
+npm run auth:grant-admin -- admin@example.com
+```
+
+Administrators can activate/deactivate accounts through
+`PATCH /api/auth/users/:userId/activation`; changes are recorded in the audit
+log. Workspace routes and navigation enforce the available user roles, but
+vehicle, contributor, and review data APIs remain future work.
+
 Set `DATABASE_URL` in the repository-root `.env` or `backend/.env` to a
 PostgreSQL connection string before expecting the health endpoint to verify
 the database. `backend/.env` takes precedence when both files define a
