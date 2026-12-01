@@ -1,121 +1,225 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useEffect, useState } from 'react'
+import {
+  Activity,
+  ArrowUpRight,
+  Database,
+  Fingerprint,
+  ShieldCheck,
+} from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Link, Route, Routes } from 'react-router-dom'
+import { getApiHealth, type ApiHealth } from './services/health'
 
-function App() {
-  const [count, setCount] = useState(0)
+function LandingPage() {
+  const [health, setHealth] = useState<ApiHealth>()
+  const [healthError, setHealthError] = useState<string>()
+
+  useEffect(() => {
+    const controller = new AbortController()
+
+    getApiHealth(controller.signal).then(
+      setHealth,
+      (error: unknown) => {
+        if (!controller.signal.aborted) {
+          setHealthError(
+            error instanceof Error ? error.message : 'Unable to reach the API.',
+          )
+        }
+      },
+    )
+
+    return () => controller.abort()
+  }, [])
+
+  const apiAvailable = health !== undefined
+  const databaseStatus = health?.database.status ?? 'checking'
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
+    <main className="min-h-screen bg-slate-950 text-slate-100">
+      <header className="mx-auto flex w-full max-w-7xl items-center justify-between px-6 py-6 lg:px-10">
+        <Link aria-label="Digital Vehicle Passport home" className="flex items-center gap-3" to="/">
+          <span className="grid size-11 place-items-center rounded-xl bg-cyan-400 text-slate-950">
+            <Fingerprint aria-hidden="true" size={24} />
+          </span>
+          <span>
+            <span className="block text-sm font-semibold tracking-wide text-white">
+              VEHICLE PASSPORT
+            </span>
+            <span className="block text-xs text-slate-400">Lifecycle records</span>
+          </span>
+        </Link>
+        <a
+          className="inline-flex items-center gap-2 rounded-full border border-slate-700 px-4 py-2 text-sm font-medium text-slate-200 transition hover:border-cyan-300 hover:text-cyan-200"
+          href="#system-status"
         >
-          Count is {count}
-        </button>
+          System status <ArrowUpRight aria-hidden="true" size={16} />
+        </a>
+      </header>
+
+      <section className="mx-auto grid w-full max-w-7xl gap-12 px-6 pb-20 pt-16 lg:grid-cols-[1.2fr_0.8fr] lg:px-10 lg:pb-28 lg:pt-24">
+        <div className="max-w-3xl">
+          <p className="mb-6 inline-flex items-center gap-2 rounded-full border border-cyan-300/20 bg-cyan-300/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-cyan-200">
+            <Activity aria-hidden="true" size={14} />
+            A clearer view of vehicle history
+          </p>
+          <h1 className="max-w-3xl text-5xl font-semibold leading-[1.05] tracking-tight text-white sm:text-6xl lg:text-7xl">
+            Vehicle records, connected by design.
+          </h1>
+          <p className="mt-7 max-w-2xl text-lg leading-8 text-slate-300">
+            A digital passport for selected vehicle lifecycle events, with
+            reviewable records and integrity checks for information that has
+            been anchored.
+          </p>
+          <p className="mt-5 max-w-2xl text-sm leading-6 text-slate-400">
+            Integrity checks can reveal changes to an anchored record; they do
+            not establish that the original information was factually true.
+          </p>
+          <a
+            className="mt-9 inline-flex items-center gap-2 rounded-lg bg-cyan-300 px-5 py-3 font-semibold text-slate-950 transition hover:bg-cyan-200"
+            href="#system-status"
+          >
+            View system status <ArrowUpRight aria-hidden="true" size={18} />
+          </a>
+        </div>
+
+        <section
+          aria-labelledby="system-status"
+          className="self-center rounded-2xl border border-slate-800 bg-slate-900/80 p-6 shadow-2xl shadow-cyan-950/20 sm:p-8"
+          id="system-status"
+        >
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium text-slate-400">Foundation</p>
+              <h2 className="mt-1 text-2xl font-semibold text-white">
+                Service status
+              </h2>
+            </div>
+            <span
+              className={`grid size-11 place-items-center rounded-xl ${
+                apiAvailable
+                  ? 'bg-emerald-300/10 text-emerald-300'
+                  : healthError
+                    ? 'bg-rose-300/10 text-rose-300'
+                    : 'bg-slate-800 text-slate-300'
+              }`}
+            >
+              <Activity aria-hidden="true" size={22} />
+            </span>
+          </div>
+
+          <div className="mt-7 space-y-3">
+            <StatusRow
+              icon={<Activity aria-hidden="true" size={18} />}
+              label="Backend API"
+              value={
+                apiAvailable
+                  ? 'Connected'
+                  : healthError
+                    ? 'Unavailable'
+                    : 'Checking'
+              }
+              healthy={apiAvailable}
+            />
+            <StatusRow
+              icon={<Database aria-hidden="true" size={18} />}
+              label="PostgreSQL"
+              value={formatDatabaseStatus(databaseStatus)}
+              healthy={databaseStatus === 'connected'}
+            />
+          </div>
+
+          {healthError && (
+            <p className="mt-4 rounded-lg border border-rose-300/20 bg-rose-300/5 p-3 text-sm text-rose-200">
+              {healthError}
+            </p>
+          )}
+
+          {health?.database.status === 'not_configured' && (
+            <p className="mt-4 text-sm leading-6 text-slate-400">
+              Add a PostgreSQL connection string to the backend environment to
+              enable database checks.
+            </p>
+          )}
+
+          <div className="mt-7 border-t border-slate-800 pt-5">
+            <p className="flex items-center gap-2 text-sm text-slate-300">
+              <ShieldCheck aria-hidden="true" className="text-cyan-300" size={17} />
+              Private data stays off-chain.
+            </p>
+          </div>
+        </section>
       </section>
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
+      <footer className="border-t border-slate-800">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-3 px-6 py-6 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between lg:px-10">
+          <span>Digital Vehicle Passport · Development foundation</span>
+          <span>Records are reviewable; integrity is not proof of truth.</span>
         </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+      </footer>
+    </main>
+  )
+}
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+function NotFoundPage() {
+  return (
+    <main className="grid min-h-screen place-items-center bg-slate-950 px-6 text-center text-slate-100">
+      <div>
+        <h1 className="text-4xl font-semibold text-white">Page not found</h1>
+        <Link className="mt-5 inline-block text-cyan-300 hover:text-cyan-200" to="/">
+          Return to the home page
+        </Link>
+      </div>
+    </main>
+  )
+}
+
+function StatusRow({
+  icon,
+  label,
+  value,
+  healthy,
+}: {
+  icon: ReactNode
+  label: string
+  value: string
+  healthy: boolean
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-950/60 px-4 py-3">
+      <span className="flex items-center gap-3 text-sm text-slate-300">
+        <span className="text-slate-500">{icon}</span>
+        {label}
+      </span>
+      <span
+        className={`text-sm font-medium ${
+          healthy ? 'text-emerald-300' : 'text-amber-200'
+        }`}
+      >
+        {value}
+      </span>
+    </div>
+  )
+}
+
+function formatDatabaseStatus(status: ApiHealth['database']['status'] | 'checking') {
+  switch (status) {
+    case 'connected':
+      return 'Connected'
+    case 'unavailable':
+      return 'Unavailable'
+    case 'not_configured':
+      return 'Not configured'
+    case 'checking':
+      return 'Checking'
+  }
+}
+
+function App() {
+  return (
+    <Routes>
+      <Route element={<LandingPage />} path="/" />
+      <Route element={<NotFoundPage />} path="*" />
+    </Routes>
   )
 }
 

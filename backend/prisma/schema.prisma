@@ -1,0 +1,304 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum RoleName {
+  VISITOR
+  OWNER
+  CONTRIBUTOR
+  REVIEWER
+  ADMIN
+}
+
+enum ContributorType {
+  SERVICE_CENTER
+  INSPECTION_AGENCY
+  OTHER
+}
+
+enum ContributorApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum VehicleStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum VehicleRelationshipType {
+  OWNER
+  CO_OWNER
+  AUTHORIZED_AGENT
+}
+
+enum VehicleOwnerStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum EventType {
+  MAINTENANCE
+  MILEAGE
+  INSPECTION
+  OWNERSHIP_STATUS
+}
+
+enum EventStatus {
+  DRAFT
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  ANCHOR_PENDING
+  ANCHORED
+  ANCHOR_FAILED
+  SUPERSEDED
+}
+
+enum EvidenceStorageProvider {
+  SUPABASE
+  CLOUDFLARE_R2
+}
+
+enum AnchorStatus {
+  PENDING
+  SUBMITTED
+  CONFIRMED
+  FAILED
+}
+
+enum AnomalyType {
+  MILEAGE_ROLLBACK
+}
+
+enum AnomalySeverity {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum AnomalyStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+model User {
+  id                    String               @id @default(uuid()) @db.Uuid
+  fullName              String               @db.VarChar(160)
+  email                 String               @unique @db.VarChar(320)
+  phone                 String?              @db.VarChar(32)
+  passwordHash          String               @db.VarChar(255)
+  isActive              Boolean              @default(true)
+  createdAt             DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt             DateTime             @updatedAt @db.Timestamptz(6)
+  userRoles             UserRole[]
+  contributorProfile    ContributorProfile?
+  createdVehicles       Vehicle[]            @relation("VehicleCreator")
+  vehicleOwnerships     VehicleOwner[]
+  submittedEvents       VehicleEvent[]       @relation("EventSubmitter")
+  reviewedEvents        VehicleEvent[]       @relation("EventReviewer")
+  approvedContributors  ContributorProfile[] @relation("ContributorApprover")
+  uploadedEvidence      EvidenceFile[]       @relation("EvidenceUploader")
+  resolvedAnomalies     EventAnomaly[]       @relation("AnomalyResolver")
+  auditLogs             AuditLog[]
+
+  @@index([isActive])
+}
+
+model Role {
+  id        String     @id @default(uuid()) @db.Uuid
+  name      RoleName   @unique
+  createdAt DateTime   @default(now()) @db.Timestamptz(6)
+  userRoles UserRole[]
+}
+
+model UserRole {
+  userId String   @db.Uuid
+  roleId String   @db.Uuid
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+}
+
+model ContributorProfile {
+  id                   String                       @id @default(uuid()) @db.Uuid
+  userId               String                       @unique @db.Uuid
+  organizationName     String                       @db.VarChar(200)
+  contributorType      ContributorType
+  applicationStatus    ContributorApplicationStatus @default(PENDING)
+  eventPermissions     EventType[]                  @default([])
+  approvedById         String?                      @db.Uuid
+  approvedAt           DateTime?                    @db.Timestamptz(6)
+  createdAt            DateTime                     @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime                     @updatedAt @db.Timestamptz(6)
+  user                 User                         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  approvedBy           User?                        @relation("ContributorApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  events               VehicleEvent[]
+
+  @@index([applicationStatus, createdAt])
+  @@index([approvedById])
+}
+
+model Vehicle {
+  id                 String        @id @default(uuid()) @db.Uuid
+  vin                String        @unique @db.VarChar(17)
+  passportToken      String        @unique @default(uuid()) @db.Uuid
+  make               String        @db.VarChar(100)
+  model              String        @db.VarChar(100)
+  modelYear          Int?          @db.SmallInt
+  bodyType           String?       @db.VarChar(80)
+  color              String?       @db.VarChar(80)
+  registrationNumber String?       @db.VarChar(80)
+  engineNumber       String?       @db.VarChar(100)
+  status             VehicleStatus @default(ACTIVE)
+  createdById        String        @db.Uuid
+  createdAt          DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime      @updatedAt @db.Timestamptz(6)
+  createdBy          User          @relation("VehicleCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  owners             VehicleOwner[]
+  events             VehicleEvent[]
+  anomalies          EventAnomaly[]
+
+  @@index([createdById, createdAt])
+  @@index([status, createdAt])
+}
+
+model VehicleOwner {
+  id               String                  @id @default(uuid()) @db.Uuid
+  vehicleId        String                  @db.Uuid
+  userId           String                  @db.Uuid
+  relationshipType VehicleRelationshipType
+  status           VehicleOwnerStatus      @default(ACTIVE)
+  validFrom        DateTime                @default(now()) @db.Timestamptz(6)
+  validTo          DateTime?               @db.Timestamptz(6)
+  createdAt        DateTime                @default(now()) @db.Timestamptz(6)
+  vehicle          Vehicle                 @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  user             User                    @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([vehicleId, userId, validFrom])
+  @@index([userId, status])
+  @@index([vehicleId, status])
+}
+
+model VehicleEvent {
+  id                   String       @id @default(uuid()) @db.Uuid
+  vehicleId            String       @db.Uuid
+  eventType            EventType
+  eventDate            DateTime     @db.Timestamptz(6)
+  submittedAt          DateTime     @default(now()) @db.Timestamptz(6)
+  submittedById        String       @db.Uuid
+  contributorProfileId String?      @db.Uuid
+  description          String       @db.Text
+  mileageKm            Int?
+  locationText         String?      @db.VarChar(240)
+  status               EventStatus  @default(PENDING_REVIEW)
+  reviewedById         String?      @db.Uuid
+  reviewedAt           DateTime?    @db.Timestamptz(6)
+  rejectionReason      String?      @db.Text
+  supersedesEventId    String?      @db.Uuid
+  canonicalHash        String?      @db.Char(64)
+  canonicalSchemaVersion Int?
+  createdAt            DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime     @updatedAt @db.Timestamptz(6)
+  vehicle              Vehicle      @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  submittedBy          User         @relation("EventSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
+  contributorProfile   ContributorProfile? @relation(fields: [contributorProfileId], references: [id], onDelete: SetNull)
+  reviewedBy           User?        @relation("EventReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  supersedesEvent      VehicleEvent? @relation("EventSupersession", fields: [supersedesEventId], references: [id], onDelete: SetNull)
+  supersededBy         VehicleEvent[] @relation("EventSupersession")
+  evidenceFiles        EvidenceFile[]
+  blockchainAnchors    BlockchainAnchor[]
+  anomalies            EventAnomaly[]
+
+  @@index([vehicleId, eventDate])
+  @@index([status, submittedAt])
+  @@index([submittedById, submittedAt])
+  @@index([reviewedById, reviewedAt])
+  @@index([contributorProfileId])
+  @@index([supersedesEventId])
+}
+
+model EvidenceFile {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  eventId            String                 @db.Uuid
+  storageProvider    EvidenceStorageProvider
+  objectKey          String                 @unique @db.VarChar(512)
+  originalFileName   String                 @db.VarChar(255)
+  mimeType           String                 @db.VarChar(120)
+  sizeBytes          BigInt
+  checksum           String                 @db.Char(64)
+  uploadedById       String                 @db.Uuid
+  createdAt          DateTime               @default(now()) @db.Timestamptz(6)
+  event              VehicleEvent           @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  uploadedBy         User                   @relation("EvidenceUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([eventId, createdAt])
+  @@index([uploadedById, createdAt])
+}
+
+model BlockchainAnchor {
+  id              String       @id @default(uuid()) @db.Uuid
+  eventId         String       @db.Uuid
+  attempt         Int          @default(1)
+  chainId         BigInt
+  contractAddress String       @db.VarChar(42)
+  transactionHash String?      @unique @db.VarChar(66)
+  blockNumber     BigInt?
+  recordHash      String       @db.Char(64)
+  status          AnchorStatus @default(PENDING)
+  submittedAt     DateTime     @default(now()) @db.Timestamptz(6)
+  confirmedAt     DateTime?    @db.Timestamptz(6)
+  failureReason   String?      @db.Text
+  event           VehicleEvent @relation(fields: [eventId], references: [id], onDelete: Restrict)
+
+  @@unique([eventId, attempt])
+  @@index([status, submittedAt])
+  @@index([eventId, submittedAt])
+}
+
+model EventAnomaly {
+  id             String          @id @default(uuid()) @db.Uuid
+  vehicleId      String          @db.Uuid
+  eventId        String          @db.Uuid
+  anomalyType    AnomalyType
+  severity       AnomalySeverity @default(MEDIUM)
+  status         AnomalyStatus   @default(OPEN)
+  resolutionNote String?         @db.Text
+  resolvedById   String?         @db.Uuid
+  resolvedAt     DateTime?       @db.Timestamptz(6)
+  createdAt      DateTime        @default(now()) @db.Timestamptz(6)
+  vehicle        Vehicle         @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  event          VehicleEvent    @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  resolvedBy     User?           @relation("AnomalyResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@unique([eventId, anomalyType])
+  @@index([vehicleId, status, createdAt])
+  @@index([resolvedById])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorUserId String?  @db.Uuid
+  action      String   @db.VarChar(120)
+  entityType  String   @db.VarChar(80)
+  entityId    String   @db.VarChar(80)
+  metadata    Json?    @db.JsonB
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  actor       User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([actorUserId, createdAt])
+  @@index([entityType, entityId, createdAt])
+  @@index([action, createdAt])
+}
