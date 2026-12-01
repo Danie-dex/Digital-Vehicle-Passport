@@ -5,6 +5,9 @@ export type ApiHealth = {
   database: {
     status: 'connected' | 'not_configured' | 'unavailable'
   }
+  storage: {
+    status: 'connected' | 'not_configured' | 'unavailable' | 'misconfigured'
+  }
   timestamp: string
 }
 
@@ -35,6 +38,7 @@ function isHealthResponse(
     typeof data !== 'object' ||
     data === null ||
     !('database' in data) ||
+    !('storage' in data) ||
     !('status' in data) ||
     !('timestamp' in data) ||
     typeof data.timestamp !== 'string' ||
@@ -43,13 +47,21 @@ function isHealthResponse(
     return false
   }
 
+  const storage = data.storage
   return (
     typeof data.database === 'object' &&
     data.database !== null &&
     'status' in data.database &&
     (data.database.status === 'connected' ||
       data.database.status === 'not_configured' ||
-      data.database.status === 'unavailable')
+      data.database.status === 'unavailable') &&
+    typeof storage === 'object' &&
+    storage !== null &&
+    'status' in storage &&
+    (storage.status === 'connected' ||
+      storage.status === 'not_configured' ||
+      storage.status === 'unavailable' ||
+      storage.status === 'misconfigured')
   )
 }
 

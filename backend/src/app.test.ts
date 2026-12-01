@@ -33,7 +33,8 @@ test('health endpoint reports API and database state without claiming an unconne
   )
   assert.equal(
     body.data.status === 'ok',
-    body.data.database.status === 'connected',
+    body.data.database.status === 'connected' &&
+      body.data.storage.status === 'connected',
   )
   assert.ok(Number.isFinite(Date.parse(body.data.timestamp)))
 })
@@ -54,6 +55,9 @@ function isHealthResponse(value: unknown): value is {
     database: {
       status: 'connected' | 'not_configured' | 'unavailable'
     }
+    storage: {
+      status: 'connected' | 'not_configured' | 'unavailable' | 'misconfigured'
+    }
     timestamp: string
   }
 } {
@@ -73,12 +77,14 @@ function isHealthResponse(value: unknown): value is {
     data === null ||
     !('status' in data) ||
     !('database' in data) ||
+    !('storage' in data) ||
     !('timestamp' in data)
   ) {
     return false
   }
 
   const database = data.database
+  const storage = data.storage
   return (
     (data.status === 'ok' || data.status === 'degraded') &&
     typeof data.timestamp === 'string' &&
@@ -87,6 +93,13 @@ function isHealthResponse(value: unknown): value is {
     'status' in database &&
     (database.status === 'connected' ||
       database.status === 'not_configured' ||
-      database.status === 'unavailable')
+      database.status === 'unavailable') &&
+    typeof storage === 'object' &&
+    storage !== null &&
+    'status' in storage &&
+    (storage.status === 'connected' ||
+    storage.status === 'not_configured' ||
+    storage.status === 'unavailable' ||
+    storage.status === 'misconfigured')
   )
 }

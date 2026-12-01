@@ -11,7 +11,9 @@
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
     "db:migrate": "prisma migrate dev --name init",
-    "db:seed": "prisma db seed"
+    "db:seed": "prisma db seed",
+    "storage:setup": "node src/scripts/setup-storage.ts",
+    "storage:check": "node src/scripts/check-storage.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

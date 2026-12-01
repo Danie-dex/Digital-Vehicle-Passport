@@ -8,6 +8,20 @@ import {
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, Route, Routes } from 'react-router-dom'
+import { AppLayout } from './components/layout/AppLayout'
+import {
+  AuditLogPage,
+  ContributorManagementPage,
+  DashboardPage,
+  EventSubmissionPage,
+  ReviewQueuePage,
+  SignInPage,
+  UserManagementPage,
+  VehiclePassportPage,
+  VehicleRegistrationPage,
+  VehiclesPage,
+  VerificationPage,
+} from './pages/WorkspacePages'
 import { getApiHealth, type ApiHealth } from './services/health'
 
 function LandingPage() {
@@ -33,6 +47,7 @@ function LandingPage() {
 
   const apiAvailable = health !== undefined
   const databaseStatus = health?.database.status ?? 'checking'
+  const storageStatus = health?.storage.status ?? 'checking'
 
   return (
     <main className="min-h-screen bg-slate-950 text-slate-100">
@@ -48,12 +63,20 @@ function LandingPage() {
             <span className="block text-xs text-slate-400">Lifecycle records</span>
           </span>
         </Link>
-        <a
-          className="inline-flex items-center gap-2 rounded-full border border-slate-700 px-4 py-2 text-sm font-medium text-slate-200 transition hover:border-cyan-300 hover:text-cyan-200"
-          href="#system-status"
-        >
-          System status <ArrowUpRight aria-hidden="true" size={16} />
-        </a>
+        <nav aria-label="Main navigation" className="flex items-center gap-3">
+          <Link
+            className="hidden text-sm font-medium text-slate-300 transition hover:text-cyan-200 sm:inline"
+            to="/verify"
+          >
+            Verify a passport
+          </Link>
+          <Link
+            className="inline-flex items-center gap-2 rounded-full border border-slate-700 px-4 py-2 text-sm font-medium text-slate-200 transition hover:border-cyan-300 hover:text-cyan-200"
+            to="/login"
+          >
+            Sign in <ArrowUpRight aria-hidden="true" size={16} />
+          </Link>
+        </nav>
       </header>
 
       <section className="mx-auto grid w-full max-w-7xl gap-12 px-6 pb-20 pt-16 lg:grid-cols-[1.2fr_0.8fr] lg:px-10 lg:pb-28 lg:pt-24">
@@ -80,6 +103,12 @@ function LandingPage() {
           >
             View system status <ArrowUpRight aria-hidden="true" size={18} />
           </a>
+          <Link
+            className="ml-3 mt-9 inline-flex items-center gap-2 rounded-lg border border-slate-700 px-5 py-3 font-semibold text-slate-200 transition hover:border-cyan-300 hover:text-cyan-200"
+            to="/dashboard"
+          >
+            Explore workspace
+          </Link>
         </div>
 
         <section
@@ -125,6 +154,12 @@ function LandingPage() {
               label="PostgreSQL"
               value={formatDatabaseStatus(databaseStatus)}
               healthy={databaseStatus === 'connected'}
+            />
+            <StatusRow
+              icon={<ShieldCheck aria-hidden="true" size={18} />}
+              label="Private evidence storage"
+              value={formatStorageStatus(storageStatus)}
+              healthy={storageStatus === 'connected'}
             />
           </div>
 
@@ -214,10 +249,47 @@ function formatDatabaseStatus(status: ApiHealth['database']['status'] | 'checkin
   }
 }
 
+function formatStorageStatus(status: ApiHealth['storage']['status'] | 'checking') {
+  switch (status) {
+    case 'connected':
+      return 'Connected'
+    case 'unavailable':
+      return 'Unavailable'
+    case 'misconfigured':
+      return 'Bucket misconfigured'
+    case 'not_configured':
+      return 'Not configured'
+    case 'checking':
+      return 'Checking'
+  }
+}
+
 function App() {
   return (
     <Routes>
       <Route element={<LandingPage />} path="/" />
+      <Route element={<SignInPage mode="login" />} path="/login" />
+      <Route element={<SignInPage mode="register" />} path="/register" />
+      <Route element={<AppLayout />}>
+        <Route element={<DashboardPage />} path="/dashboard" />
+        <Route element={<VehiclesPage />} path="/vehicles" />
+        <Route element={<VehicleRegistrationPage />} path="/vehicles/new" />
+        <Route element={<VehiclePassportPage />} path="/vehicles/:vehicleId" />
+        <Route
+          element={<EventSubmissionPage />}
+          path="/vehicles/:vehicleId/events/new"
+        />
+        <Route element={<EventSubmissionPage />} path="/events/new" />
+        <Route element={<ReviewQueuePage />} path="/review/events" />
+        <Route element={<VerificationPage />} path="/verify" />
+        <Route element={<VerificationPage />} path="/verify/:token" />
+        <Route
+          element={<ContributorManagementPage />}
+          path="/admin/contributors"
+        />
+        <Route element={<UserManagementPage />} path="/admin/users" />
+        <Route element={<AuditLogPage />} path="/admin/audit" />
+      </Route>
       <Route element={<NotFoundPage />} path="*" />
     </Routes>
   )
