@@ -359,17 +359,21 @@ function App() {
         <Route element={<RequireAuthentication />}>
           <Route element={<AppLayout />}>
             <Route element={<DashboardPage />} path="/dashboard" />
-            <Route element={<VehiclesPage />} path="/vehicles" />
-            <Route element={<VehicleRegistrationPage />} path="/vehicles/new" />
-            <Route element={<VehiclePassportPage />} path="/vehicles/:vehicleId" />
+            <Route element={<RequireRoles roles={['OWNER', 'ADMIN']} />}>
+              <Route element={<VehiclesPage />} path="/vehicles" />
+              <Route element={<VehicleRegistrationPage />} path="/vehicles/new" />
+              <Route element={<VehiclePassportPage />} path="/vehicles/:vehicleId" />
+            </Route>
             <Route element={<RequireRoles roles={['OWNER', 'CONTRIBUTOR']} />}>
               <Route
                 element={<ContributorApplicationPage />}
                 path="/contributor/apply"
               />
             </Route>
-            <Route element={<RequireRoles roles={['CONTRIBUTOR', 'ADMIN']} />}>
+            <Route element={<RequireRoles roles={['OWNER', 'CONTRIBUTOR', 'ADMIN']} />}>
               <Route element={<EventSubmissionPage />} path="/events/new" />
+            </Route>
+            <Route element={<RequireRoles roles={['OWNER', 'ADMIN']} />}>
               <Route
                 element={<EventSubmissionPage />}
                 path="/vehicles/:vehicleId/events/new"

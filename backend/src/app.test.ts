@@ -11,6 +11,7 @@ import { errorHandler } from './middleware/error-handler.ts'
 import { createApiRateLimiter } from './middleware/rate-limit.ts'
 import { validateRequest } from './middleware/validate-request.ts'
 import { createSessionToken } from './auth/session-token.ts'
+import { createSupabaseStorageService } from './services/supabase-storage.service.ts'
 
 const server = app.listen(0, '127.0.0.1')
 await once(server, 'listening')
@@ -612,6 +613,554 @@ test(
       if (userIds.length > 0) {
         await prisma.user.deleteMany({ where: { id: { in: userIds } } })
       }
+    }
+  },
+)
+
+test(
+  'vehicle registration enforces ownership, normalizes VIN, and filters public lookup fields',
+  { skip: !prisma && 'DATABASE_URL is not configured' },
+  async () => {
+    if (!prisma) {
+      return
+    }
+
+    const suffix = randomUUID()
+    const ownerEmail = `vehicle-owner-${suffix}@example.invalid`
+    const otherEmail = `vehicle-other-${suffix}@example.invalid`
+    const vin = `1HGCM82633A${suffix
+      .replace(/-/g, '')
+      .toUpperCase()
+      .replace(/[IOQ]/g, 'X')
+      .slice(0, 6)}`
+    let userIds: string[] = []
+    let vehicleId: string | undefined
+
+    try {
+      const ownerRole = await prisma.role.findUnique({
+        where: { name: 'OWNER' },
+        select: { id: true },
+      })
+      assert.ok(ownerRole, 'System roles must be seeded before testing vehicles.')
+
+      const [owner, other] = await Promise.all([
+        prisma.user.create({
+          data: {
+            fullName: 'Vehicle Test Owner',
+            email: ownerEmail,
+            passwordHash: await bcrypt.hash('unused-test-password', 4),
+            userRoles: { create: { roleId: ownerRole.id } },
+          },
+          select: { id: true },
+        }),
+        prisma.user.create({
+          data: {
+            fullName: 'Vehicle Test Non-owner',
+            email: otherEmail,
+            passwordHash: await bcrypt.hash('unused-test-password', 4),
+            userRoles: { create: { roleId: ownerRole.id } },
+          },
+          select: { id: true },
+        }),
+      ])
+      userIds = [owner.id, other.id]
+
+      const [ownerToken, otherToken] = await Promise.all([
+        createSessionToken(owner.id),
+        createSessionToken(other.id),
+      ])
+      const ownerCookie = `dvp_session=${ownerToken}`
+      const otherCookie = `dvp_session=${otherToken}`
+      const createHeaders = {
+        'content-type': 'application/json',
+        Cookie: ownerCookie,
+        Origin: 'http://localhost:5173',
+      }
+
+      const invalidVin = await fetch(`${apiUrl}/vehicles`, {
+        method: 'POST',
+        headers: createHeaders,
+        body: JSON.stringify({ vin: 'NOT-A-VIN', make: 'Acura', model: 'MDX' }),
+      })
+      assert.equal(invalidVin.status, 400)
+
+      const createResponse = await fetch(`${apiUrl}/vehicles`, {
+        method: 'POST',
+        headers: createHeaders,
+        body: JSON.stringify({
+          vin: vin.toLowerCase(),
+          make: 'Acura',
+          model: 'MDX',
+          modelYear: 2024,
+          bodyType: 'SUV',
+          color: 'Gray',
+          registrationNumber: `TEST-${suffix.slice(0, 6)}`,
+          engineNumber: `ENGINE-${suffix.slice(0, 6)}`,
+        }),
+      })
+      const createBody = await createResponse.json()
+      assert.equal(createResponse.status, 201)
+      const createdVehicleId: unknown = createBody.data.vehicle.id
+      if (typeof createdVehicleId !== 'string') {
+        throw new Error('Vehicle creation did not return an ID.')
+      }
+      vehicleId = createdVehicleId
+      assert.equal(createBody.data.vehicle.vin, vin)
+      assert.equal(createBody.data.vehicle.owners.length, 1)
+      assert.equal(createBody.data.vehicle.owners[0].userId, owner.id)
+      assert.equal(createBody.data.vehicle.owners[0].relationshipType, 'OWNER')
+
+      const duplicateResponse = await fetch(`${apiUrl}/vehicles`, {
+        method: 'POST',
+        headers: createHeaders,
+        body: JSON.stringify({
+          vin,
+          make: 'Acura',
+          model: 'Duplicate',
+        }),
+      })
+      assert.equal(duplicateResponse.status, 409)
+      assert.equal((await duplicateResponse.json()).error.code, 'DUPLICATE_VIN')
+
+      const listResponse = await fetch(`${apiUrl}/vehicles`, {
+        headers: { Cookie: ownerCookie },
+      })
+      const listBody = await listResponse.json()
+      assert.equal(listResponse.status, 200)
+      assert.ok(
+        listBody.data.vehicles.some(
+          (vehicle: { id: string }) => vehicle.id === createdVehicleId,
+        ),
+      )
+
+      const detailResponse = await fetch(`${apiUrl}/vehicles/${createdVehicleId}`, {
+        headers: { Cookie: ownerCookie },
+      })
+      const detailBody = await detailResponse.json()
+      assert.equal(detailResponse.status, 200)
+      assert.equal(detailBody.data.vehicle.registrationNumber, `TEST-${suffix.slice(0, 6)}`)
+      assert.equal(detailBody.data.vehicle.engineNumber, `ENGINE-${suffix.slice(0, 6)}`)
+      assert.match(detailBody.data.vehicle.passportToken, /^[0-9a-f-]{36}$/i)
+
+      const deniedDetail = await fetch(`${apiUrl}/vehicles/${createdVehicleId}`, {
+        headers: { Cookie: otherCookie },
+      })
+      assert.equal(deniedDetail.status, 403)
+      assert.equal((await fetch(`${apiUrl}/vehicles`)).status, 401)
+
+      const updateResponse = await fetch(`${apiUrl}/vehicles/${createdVehicleId}`, {
+        method: 'PATCH',
+        headers: {
+          'content-type': 'application/json',
+          Cookie: ownerCookie,
+          Origin: 'http://localhost:5173',
+        },
+        body: JSON.stringify({ color: 'Blue' }),
+      })
+      assert.equal(updateResponse.status, 200)
+      assert.equal((await updateResponse.json()).data.vehicle.color, 'Blue')
+
+      const publicVinResponse = await fetch(
+        `${apiUrl}/verify/vin/${vin.toLowerCase()}`,
+      )
+      const publicVinBody = await publicVinResponse.json()
+      assert.equal(publicVinResponse.status, 200)
+      assert.equal(publicVinBody.data.vehicle.vin, vin)
+      assert.equal(publicVinBody.data.vehicle.color, 'Blue')
+      for (const privateField of [
+        'id',
+        'passportToken',
+        'registrationNumber',
+        'engineNumber',
+        'owners',
+        'createdById',
+      ]) {
+        assert.equal(privateField in publicVinBody.data.vehicle, false)
+      }
+
+      const publicTokenResponse = await fetch(
+        `${apiUrl}/verify/passport/${detailBody.data.vehicle.passportToken}`,
+      )
+      assert.equal(publicTokenResponse.status, 200)
+      assert.equal(
+        (await publicTokenResponse.json()).data.vehicle.vin,
+        vin,
+      )
+
+      const auditEntry = await prisma.auditLog.findFirst({
+        where: {
+          entityType: 'VEHICLE',
+          entityId: createdVehicleId,
+          action: 'VEHICLE_REGISTERED',
+        },
+        select: { actorUserId: true },
+      })
+      assert.equal(auditEntry?.actorUserId, owner.id)
+    } finally {
+      if (vehicleId) {
+        await prisma.auditLog.deleteMany({
+          where: { entityType: 'VEHICLE', entityId: vehicleId },
+        })
+        await prisma.vehicleOwner.deleteMany({ where: { vehicleId } })
+        await prisma.vehicle.deleteMany({ where: { id: vehicleId } })
+      }
+      if (userIds.length > 0) {
+        await prisma.user.deleteMany({ where: { id: { in: userIds } } })
+      }
+    }
+  },
+)
+
+test(
+  'vehicle events enforce contributor scope, private evidence, review, correction, and mileage alerts',
+  { skip: !prisma && 'DATABASE_URL is not configured' },
+  async () => {
+    if (!prisma) return
+    const storage = createSupabaseStorageService()
+    if (!storage) {
+      return
+    }
+    assert.equal(await storage.getStatus(), 'connected')
+
+    const suffix = randomUUID()
+    const ownerEmail = `event-owner-${suffix}@example.invalid`
+    const contributorEmail = `event-contributor-${suffix}@example.invalid`
+    const reviewerEmail = `event-reviewer-${suffix}@example.invalid`
+    const vin = `1HGCM82633A${suffix.replace(/-/g, '').toUpperCase().replace(/[IOQ]/g, 'X').slice(0, 6)}`
+    const pdf = new Blob(['%PDF-1.4\nTemporary lifecycle evidence'], {
+      type: 'application/pdf',
+    })
+    let vehicleId: string | undefined
+
+    try {
+      const roles = await prisma.role.findMany({
+        where: { name: { in: ['OWNER', 'CONTRIBUTOR', 'REVIEWER'] } },
+        select: { id: true, name: true },
+      })
+      const roleIds = new Map(roles.map((role) => [role.name, role.id]))
+      assert.ok(roleIds.get('OWNER'))
+      assert.ok(roleIds.get('CONTRIBUTOR'))
+      assert.ok(roleIds.get('REVIEWER'))
+
+      const [owner, contributor, reviewer] = await Promise.all([
+        prisma.user.create({
+          data: {
+            fullName: 'Event Test Owner',
+            email: ownerEmail,
+            passwordHash: await bcrypt.hash('unused-test-password', 4),
+            userRoles: {
+              create: [
+                { roleId: roleIds.get('OWNER')! },
+                { roleId: roleIds.get('REVIEWER')! },
+              ],
+            },
+          },
+          select: { id: true },
+        }),
+        prisma.user.create({
+          data: {
+            fullName: 'Event Test Contributor',
+            email: contributorEmail,
+            passwordHash: await bcrypt.hash('unused-test-password', 4),
+            userRoles: { create: { roleId: roleIds.get('CONTRIBUTOR')! } },
+            contributorProfile: {
+              create: {
+                organizationName: 'Temporary Event Test Center',
+                contributorType: 'SERVICE_CENTER',
+                applicationStatus: 'APPROVED',
+                eventPermissions: ['MAINTENANCE'],
+              },
+            },
+          },
+          select: { id: true },
+        }),
+        prisma.user.create({
+          data: {
+            fullName: 'Event Test Reviewer',
+            email: reviewerEmail,
+            passwordHash: await bcrypt.hash('unused-test-password', 4),
+            userRoles: { create: { roleId: roleIds.get('REVIEWER')! } },
+          },
+          select: { id: true },
+        }),
+      ])
+      const [ownerToken, contributorToken, reviewerToken] = await Promise.all([
+        createSessionToken(owner.id),
+        createSessionToken(contributor.id),
+        createSessionToken(reviewer.id),
+      ])
+      const ownerCookie = `dvp_session=${ownerToken}`
+      const contributorCookie = `dvp_session=${contributorToken}`
+      const reviewerCookie = `dvp_session=${reviewerToken}`
+      const originHeaders = { Origin: 'http://localhost:5173' }
+      const vehicle = await prisma.vehicle.create({
+        data: {
+          vin,
+          make: 'Test',
+          model: 'Lifecycle',
+          createdById: owner.id,
+          owners: { create: { userId: owner.id, relationshipType: 'OWNER' } },
+        },
+        select: { id: true },
+      })
+      vehicleId = vehicle.id
+
+      function eventForm(
+        event: Record<string, unknown>,
+        file: Blob = pdf,
+        fileName = 'temporary-evidence.pdf',
+      ) {
+        const form = new FormData()
+        form.append('event', JSON.stringify(event))
+        form.append('evidence', file, fileName)
+        return form
+      }
+
+      const unauthorizedCategory = await fetch(`${apiUrl}/events`, {
+        method: 'POST',
+        headers: { Cookie: contributorCookie, ...originHeaders },
+        body: eventForm({
+          vin,
+          eventType: 'INSPECTION',
+          eventDate: '2025-01-01',
+          description: 'Inspection outside contributor permissions.',
+        }),
+      })
+      assert.equal(unauthorizedCategory.status, 403)
+
+      const deniedFileType = await fetch(`${apiUrl}/events`, {
+        method: 'POST',
+        headers: { Cookie: ownerCookie, ...originHeaders },
+        body: eventForm(
+          {
+            vin,
+            eventType: 'MAINTENANCE',
+            eventDate: '2025-01-01',
+            description: 'Invalid evidence content is rejected.',
+          },
+          new Blob(['not a PDF'], { type: 'application/pdf' }),
+        ),
+      })
+      assert.equal(deniedFileType.status, 400)
+
+      const contributorSubmission = await fetch(`${apiUrl}/events`, {
+        method: 'POST',
+        headers: { Cookie: contributorCookie, ...originHeaders },
+        body: eventForm({
+          vin,
+          eventType: 'MAINTENANCE',
+          eventDate: '2025-01-01',
+          description: 'Routine scheduled service completed.',
+        }),
+      })
+      assert.equal(contributorSubmission.status, 201)
+      const contributorEvent = (await contributorSubmission.json()).data.event
+      assert.equal(contributorEvent.status, 'PENDING_REVIEW')
+      assert.equal(contributorEvent.evidenceFiles.length, 1)
+      assert.equal('objectKey' in contributorEvent.evidenceFiles[0], false)
+
+      const rejectWithoutReason = await fetch(
+        `${apiUrl}/events/${contributorEvent.id}/review`,
+        {
+          method: 'PATCH',
+          headers: {
+            'content-type': 'application/json',
+            Cookie: reviewerCookie,
+            ...originHeaders,
+          },
+          body: JSON.stringify({ status: 'REJECTED' }),
+        },
+      )
+      assert.equal(rejectWithoutReason.status, 400)
+
+      const rejectResponse = await fetch(
+        `${apiUrl}/events/${contributorEvent.id}/review`,
+        {
+          method: 'PATCH',
+          headers: {
+            'content-type': 'application/json',
+            Cookie: reviewerCookie,
+            ...originHeaders,
+          },
+          body: JSON.stringify({
+            status: 'REJECTED',
+            rejectionReason: 'The service document needs a clearer date.',
+          }),
+        },
+      )
+      assert.equal(rejectResponse.status, 200)
+      assert.equal((await rejectResponse.json()).data.event.status, 'REJECTED')
+
+      async function submitMileage(eventDate: string, mileageKm: number, supersedesEventId?: string) {
+        const submission = await fetch(`${apiUrl}/vehicles/${vehicle.id}/events`, {
+          method: 'POST',
+          headers: { Cookie: ownerCookie, ...originHeaders },
+          body: eventForm({
+            eventType: 'MILEAGE',
+            eventDate,
+            description: `Odometer reading recorded at ${mileageKm} kilometres.`,
+            mileageKm,
+            ...(supersedesEventId ? { supersedesEventId } : {}),
+          }),
+        })
+        assert.equal(submission.status, 201)
+        return (await submission.json()).data.event
+      }
+
+      async function approve(eventId: string, cookie = reviewerCookie) {
+        return fetch(`${apiUrl}/events/${eventId}/review`, {
+          method: 'PATCH',
+          headers: {
+            'content-type': 'application/json',
+            Cookie: cookie,
+            ...originHeaders,
+          },
+          body: JSON.stringify({ status: 'APPROVED' }),
+        })
+      }
+
+      const firstReading = await submitMileage('2025-01-02', 50000)
+      const selfReview = await approve(firstReading.id, ownerCookie)
+      assert.equal(selfReview.status, 409)
+      assert.equal((await prisma.vehicleEvent.findUnique({
+        where: { id: firstReading.id },
+        select: { status: true },
+      }))?.status, 'PENDING_REVIEW')
+      assert.equal((await (await approve(firstReading.id)).json()).data.event.status, 'APPROVED')
+
+      const evidenceId = firstReading.evidenceFiles[0].id as string
+      const privateDownload = await fetch(
+        `${apiUrl}/events/${firstReading.id}/evidence/${evidenceId}/download`,
+        { headers: { Cookie: reviewerCookie }, redirect: 'manual' },
+      )
+      assert.equal(privateDownload.status, 302)
+      const signedUrl = privateDownload.headers.get('location')
+      assert.ok(signedUrl)
+      const downloadedEvidence = await fetch(signedUrl)
+      assert.equal(downloadedEvidence.status, 200)
+      assert.match(await downloadedEvidence.text(), /^%PDF-1\.4/)
+
+      const unauthorizedDownload = await fetch(
+        `${apiUrl}/events/${firstReading.id}/evidence/${evidenceId}/download`,
+        { headers: { Cookie: contributorCookie }, redirect: 'manual' },
+      )
+      assert.equal(unauthorizedDownload.status, 403)
+
+      const lowerReading = await submitMileage('2025-01-03', 40000)
+      const lowerApproval = await approve(lowerReading.id)
+      assert.equal(lowerApproval.status, 200)
+      assert.equal((await lowerApproval.json()).data.mileageAnomaly, true)
+      const openAlerts = await fetch(`${apiUrl}/events/anomalies`, {
+        headers: { Cookie: reviewerCookie },
+      })
+      const alert = (await openAlerts.json()).data.anomalies.find(
+        (entry: { event: { id: string } }) => entry.event.id === lowerReading.id,
+      )
+      assert.ok(alert)
+
+      const resolveAlert = await fetch(`${apiUrl}/events/anomalies/${alert.id}`, {
+        method: 'PATCH',
+        headers: {
+          'content-type': 'application/json',
+          Cookie: reviewerCookie,
+          ...originHeaders,
+        },
+        body: JSON.stringify({
+          status: 'RESOLVED',
+          resolutionNote: 'Confirmed this lower reading is an input error.',
+        }),
+      })
+      assert.equal(resolveAlert.status, 200)
+
+      const correction = await submitMileage('2025-01-03', 55000, lowerReading.id)
+      const correctionApproval = await approve(correction.id)
+      const correctionApprovalBody = await correctionApproval.json()
+      assert.equal(
+        correctionApproval.status,
+        200,
+        JSON.stringify(correctionApprovalBody),
+      )
+      const originalAfterCorrection = await prisma.vehicleEvent.findUnique({
+        where: { id: lowerReading.id },
+        select: { status: true, mileageKm: true },
+      })
+      assert.deepEqual(originalAfterCorrection, { status: 'SUPERSEDED', mileageKm: 40000 })
+
+      const publicPassport = await fetch(`${apiUrl}/verify/vin/${vin}`)
+      const publicBody = await publicPassport.json()
+      assert.equal(publicPassport.status, 200)
+      assert.deepEqual(
+        publicBody.data.vehicle.events.map(
+          (event: { eventType: string; mileageKm: number | null }) => [
+            event.eventType,
+            event.mileageKm,
+          ],
+        ),
+        [
+          ['MILEAGE', 55000],
+          ['MILEAGE', 50000],
+        ],
+      )
+      assert.equal('id' in publicBody.data.vehicle.events[0], false)
+      assert.equal('description' in publicBody.data.vehicle.events[0], false)
+      assert.equal('evidenceFiles' in publicBody.data.vehicle, false)
+      assert.equal(
+        publicBody.data.vehicle.events.some(
+          (event: { mileageKm: number | null }) => event.mileageKm === 40000,
+        ),
+        false,
+      )
+
+      const vehicleEvents = await fetch(`${apiUrl}/vehicles/${vehicle.id}/events`, {
+        headers: { Cookie: ownerCookie },
+      })
+      assert.equal(vehicleEvents.status, 200)
+      assert.ok(
+        (await vehicleEvents.json()).data.events.some(
+          (event: { id: string }) => event.id === correction.id,
+        ),
+      )
+    } finally {
+      if (vehicleId) {
+        const testEvents = await prisma.vehicleEvent.findMany({
+          where: { vehicleId },
+          select: { id: true },
+        })
+        const eventIds = testEvents.map(({ id }) => id)
+        const evidence = await prisma.evidenceFile.findMany({
+          where: { eventId: { in: eventIds } },
+          select: { objectKey: true },
+        })
+        const anomalies = await prisma.eventAnomaly.findMany({
+          where: { eventId: { in: eventIds } },
+          select: { id: true },
+        })
+        for (const { objectKey } of evidence) {
+          await storage.deleteEvidence(objectKey)
+        }
+        await prisma.eventAnomaly.deleteMany({ where: { eventId: { in: eventIds } } })
+        await prisma.evidenceFile.deleteMany({ where: { eventId: { in: eventIds } } })
+        await prisma.auditLog.deleteMany({
+          where: {
+            OR: [
+              { entityType: 'VEHICLE_EVENT', entityId: { in: eventIds } },
+              {
+                entityType: 'EVENT_ANOMALY',
+                entityId: { in: anomalies.map(({ id }) => id) },
+              },
+            ],
+          },
+        })
+        await prisma.vehicleEvent.deleteMany({ where: { id: { in: eventIds } } })
+        await prisma.vehicleOwner.deleteMany({ where: { vehicleId } })
+        await prisma.auditLog.deleteMany({
+          where: { entityType: 'VEHICLE', entityId: vehicleId },
+        })
+        await prisma.vehicle.deleteMany({ where: { id: vehicleId } })
+      }
+      await prisma.user.deleteMany({
+        where: { email: { in: [ownerEmail, contributorEmail, reviewerEmail] } },
+      })
     }
   },
 )

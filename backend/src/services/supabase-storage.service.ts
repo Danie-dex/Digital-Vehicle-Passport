@@ -137,23 +137,23 @@ export class SupabaseStorageService {
   }): Promise<{ objectKey: string; checksum: string }> {
     const extension = allowedMimeTypes.get(input.contentType)
     if (!extension) {
-      throw new Error('Evidence must be a PDF, JPEG, or PNG file.')
+      throw new EvidenceValidationError('Evidence must be a PDF, JPEG, or PNG file.')
     }
 
     if (input.contents.byteLength === 0) {
-      throw new Error('Evidence files must not be empty.')
+      throw new EvidenceValidationError('Evidence files must not be empty.')
     }
 
     if (input.contents.byteLength > env.SUPABASE_STORAGE_FILE_SIZE_LIMIT) {
-      throw new Error('The evidence file exceeds the configured size limit.')
+      throw new EvidenceValidationError('The evidence file exceeds the configured size limit.')
     }
 
     if (!matchesFileSignature(input.contentType, input.contents)) {
-      throw new Error('The evidence content does not match its declared file type.')
+      throw new EvidenceValidationError('The evidence content does not match its declared file type.')
     }
 
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.eventId)) {
-      throw new Error('Evidence must be associated with a valid event ID.')
+      throw new EvidenceValidationError('Evidence must be associated with a valid event ID.')
     }
 
     const objectKey = `events/${input.eventId}/${randomUUID()}.${extension}`
@@ -242,6 +242,13 @@ export class SupabaseStorageService {
       },
       signal: AbortSignal.timeout(20_000),
     })
+  }
+}
+
+export class EvidenceValidationError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'EvidenceValidationError'
   }
 }
 

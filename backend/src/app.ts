@@ -7,7 +7,10 @@ import { errorHandler, notFoundHandler } from './middleware/error-handler.ts'
 import { createApiRateLimiter } from './middleware/rate-limit.ts'
 import authRouter from './routes/auth.routes.ts'
 import contributorsRouter from './routes/contributors.routes.ts'
+import eventsRouter from './routes/events.routes.ts'
 import healthRouter from './routes/health.routes.ts'
+import vehiclesRouter from './routes/vehicles.routes.ts'
+import verificationRouter from './routes/verification.routes.ts'
 
 const app = express()
 
@@ -21,6 +24,9 @@ app.use('/api', createApiRateLimiter())
 app.use('/api', healthRouter)
 app.use('/api/auth', authRouter)
 app.use('/api/contributors', contributorsRouter)
+app.use('/api/vehicles', vehiclesRouter)
+app.use('/api', eventsRouter)
+app.use('/api/verify', verificationRouter)
 
 app.use('/api', notFoundHandler)
 app.use(errorHandler)

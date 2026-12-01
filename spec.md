@@ -135,10 +135,11 @@ Base path: `/api`
 | POST | `/auth/login` | Login |
 | POST | `/auth/logout` | Logout/session invalidation |
 | GET | `/auth/me` | Current user |
-| GET/PATCH | `/users/me` | Read/update own profile |
-| POST | `/contributors/apply` | Apply as contributor |
-| GET | `/admin/contributors` | List applications |
-| PATCH | `/admin/contributors/:id/status` | Approve/reject/suspend |
+| PATCH | `/auth/me` | Update own profile |
+| GET | `/contributors/me` | Read own contributor application |
+| POST | `/contributors/applications` | Apply or resubmit as contributor |
+| GET | `/contributors/applications` | Admin list/filter applications |
+| PATCH | `/contributors/applications/:applicationId` | Approve/reject/suspend |
 | POST | `/vehicles` | Register vehicle |
 | GET | `/vehicles` | List visible vehicles |
 | GET/PATCH | `/vehicles/:id` | Read/update allowed details |

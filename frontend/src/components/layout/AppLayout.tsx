@@ -30,7 +30,12 @@ const navigation: { label: string; links: NavigationLink[] }[] = [
     label: 'Overview',
     links: [
       { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
-      { label: 'Vehicles', to: '/vehicles', icon: CarFront },
+      {
+        label: 'Vehicles',
+        to: '/vehicles',
+        icon: CarFront,
+        roles: ['OWNER', 'ADMIN'],
+      },
       { label: 'Verify passport', to: '/verify', icon: Search },
     ],
   },
@@ -47,7 +52,7 @@ const navigation: { label: string; links: NavigationLink[] }[] = [
         label: 'Submit an event',
         to: '/events/new',
         icon: FilePlus2,
-        roles: ['CONTRIBUTOR', 'ADMIN'],
+        roles: ['OWNER', 'CONTRIBUTOR', 'ADMIN'],
       },
       {
         label: 'Review queue',
@@ -252,9 +257,8 @@ export function AppLayout() {
             className="mb-8 rounded-xl border border-amber-300/20 bg-amber-300/5 px-4 py-3 text-sm leading-6 text-amber-100/90"
             role="note"
           >
-            Vehicle, account, and review data screens remain previews. Sign-in
-            and role access are active, but the related business APIs are not
-            connected yet.
+            Vehicle passports and contributor onboarding are active. Event
+            submission and review screens remain previews.
           </div>
           <Outlet />
         </main>

@@ -1,23 +1,36 @@
 import {
   Activity,
+  Building2,
   CarFront,
   CheckCircle2,
   ClipboardCheck,
-  FileSearch,
-  ListChecks,
+  Download,
+  RefreshCw,
   Search,
   ShieldCheck,
+  TriangleAlert,
+  Upload,
   Users,
-  Building2,
-  RefreshCw,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { QRCodeSVG } from 'qrcode.react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { EmptyState } from '../components/shared/EmptyState'
 import { PageHeader } from '../components/shared/PageHeader'
 import { useAuth } from '../auth/useAuth'
 import { getApiErrorMessage } from '../services/api'
+import {
+  getEvidenceDownloadUrl,
+  getMileageAnomalies,
+  getMyEvents,
+  getReviewQueue,
+  getVehicleEvents,
+  resolveMileageAnomaly,
+  reviewVehicleEvent,
+  submitVehicleEvent,
+} from '../services/events'
+import type { EventStatus, MileageAnomaly, VehicleEvent } from '../services/events'
 import {
   contributorEventTypes,
   getContributorApplications,
@@ -31,12 +44,27 @@ import type {
   ContributorEventType,
   ContributorType,
 } from '../services/contributors'
+import {
+  createVehicle,
+  getPublicVehicleByToken,
+  getPublicVehicleByVin,
+  getVehicle,
+  listVehicles,
+} from '../services/vehicles'
+import type {
+  PublicVehicle,
+  Vehicle,
+  VehicleSummary,
+} from '../services/vehicles'
 
 const secondaryButtonClass =
   'inline-flex items-center justify-center gap-2 rounded-lg border border-slate-700 px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:border-cyan-300/70 hover:text-cyan-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300'
 
 const primaryButtonClass =
   'inline-flex items-center justify-center gap-2 rounded-lg bg-cyan-300 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300'
+
+const maxVehicleModelYear = new Date().getFullYear() + 1
+const currentIsoDate = new Date().toISOString().slice(0, 10)
 
 function MetricCard({
   label,
@@ -63,54 +91,51 @@ function MetricCard({
   )
 }
 
-function PreviewForm({
-  title,
-  description,
-  children,
-}: {
-  title: string
-  description: string
-  children: ReactNode
-}) {
-  return (
-    <section className="max-w-3xl rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-8">
-      <div className="mb-6">
-        <h2 className="text-lg font-semibold text-white">{title}</h2>
-        <p className="mt-2 text-sm leading-6 text-slate-400">{description}</p>
-      </div>
-      {children}
-      <p className="mt-6 flex items-start gap-2 rounded-lg border border-slate-700 bg-slate-950/70 p-3 text-xs leading-5 text-slate-400">
-        <Activity aria-hidden="true" className="mt-0.5 shrink-0 text-cyan-300" size={16} />
-        This form is a layout preview. Submission will be connected after the
-        required API and authorization are implemented.
-      </p>
-    </section>
-  )
-}
-
-function FormField({
+function VehicleInput({
   label,
-  hint,
+  name,
   type = 'text',
   placeholder,
+  hint,
+  autoComplete = 'off',
+  required = false,
+  minLength,
+  maxLength,
+  pattern,
+  min,
+  max,
 }: {
   label: string
-  hint?: string
-  type?: string
+  name: string
+  type?: 'text' | 'number'
   placeholder?: string
+  hint?: string
+  autoComplete?: string
+  required?: boolean
+  minLength?: number
+  maxLength?: number
+  pattern?: string
+  min?: number
+  max?: number
 }) {
-  const inputId = label.toLowerCase().replace(/[^a-z0-9]+/g, '-')
-
+  const inputId = `vehicle-${name}`
   return (
     <div>
       <label className="block text-sm font-medium text-slate-200" htmlFor={inputId}>
         {label}
       </label>
       <input
-        autoComplete="off"
+        autoComplete={autoComplete}
         className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-600 focus:border-cyan-300 focus:outline-none focus:ring-2 focus:ring-cyan-300/20"
         id={inputId}
+        max={max}
+        maxLength={maxLength}
+        min={min}
+        minLength={minLength}
+        name={name}
+        pattern={pattern}
         placeholder={placeholder}
+        required={required}
         type={type}
       />
       {hint && <p className="mt-1.5 text-xs text-slate-500">{hint}</p>}
@@ -118,19 +143,54 @@ function FormField({
   )
 }
 
+function readFormValue(formData: FormData, name: string): string {
+  const value = formData.get(name)
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+function VehicleDetail({ label, value }: { label: string; value: string | number | null }) {
+  return (
+    <div className="rounded-lg border border-slate-800 bg-slate-950/50 p-3">
+      <dt className="text-xs text-slate-500">{label}</dt>
+      <dd className="mt-1 break-words text-sm text-slate-200">{value || 'Not provided'}</dd>
+    </div>
+  )
+}
+
 export function DashboardPage() {
+  const { user } = useAuth()
+  const [myEvents, setMyEvents] = useState<VehicleEvent[]>([])
+  const [eventsError, setEventsError] = useState<string | null>(null)
+  const canRegisterVehicles = user?.roles.some(
+    (role) => role === 'OWNER' || role === 'ADMIN',
+  )
+
+  useEffect(() => {
+    let active = true
+    void getMyEvents()
+      .then((events) => {
+        if (active) setMyEvents(events)
+      })
+      .catch((loadError: unknown) => {
+        if (active) setEventsError(getApiErrorMessage(loadError, 'Unable to load your submissions.'))
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
   return (
     <>
       <PageHeader
         eyebrow="Overview"
         title="Dashboard"
-        description="A single view for passport activity. Counts will appear once the account and vehicle APIs are connected."
-        actions={
+        description="Track your vehicle records and lifecycle submissions."
+        actions={canRegisterVehicles ? (
           <Link className={primaryButtonClass} to="/vehicles/new">
             <CarFront aria-hidden="true" size={17} />
             Register a vehicle
           </Link>
-        }
+        ) : undefined}
       />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
@@ -155,29 +215,97 @@ export function DashboardPage() {
         />
       </div>
       <div className="mt-6">
-        <EmptyState
-          description="No passport activity is loaded. This preview uses no fabricated accounts, vehicles, or event counts."
-          icon={<ListChecks aria-hidden="true" size={22} />}
-          title="Your workspace is ready for data"
-          action={
-            <Link className={secondaryButtonClass} to="/verify">
-              <Search aria-hidden="true" size={16} />
-              Open verification
-            </Link>
-          }
-        />
+        <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold text-white">Your recent submissions</h2>
+            <Link className="text-sm text-cyan-200 underline" to="/verify">Public verification</Link>
+          </div>
+          {eventsError ? (
+            <p className="mt-4 text-sm text-rose-200" role="alert">{eventsError}</p>
+          ) : myEvents.length === 0 ? (
+            <p className="mt-4 text-sm text-slate-400">You have not submitted any lifecycle events.</p>
+          ) : (
+            <ul className="mt-4 divide-y divide-slate-800">
+              {myEvents.map((event) => (
+                <li className="flex flex-wrap items-center justify-between gap-3 py-3" key={event.id}>
+                  <div>
+                    <p className="font-medium text-white">
+                      {event.eventType.replaceAll('_', ' ')} · {event.vehicle.make} {event.vehicle.model}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-400">
+                      {new Date(event.eventDate).toLocaleDateString()} · {eventStatusLabel(event.status)}
+                    </p>
+                  </div>
+                  {event.status === 'REJECTED' && event.rejectionReason && (
+                    <p className="max-w-xl text-xs text-rose-200">{event.rejectionReason}</p>
+                  )}
+                  {event.vehicleId && user?.roles.some((role) => role === 'OWNER' || role === 'ADMIN') && (
+                    <Link
+                      className="text-sm text-cyan-200 underline"
+                      to={`/vehicles/${event.vehicleId}`}
+                    >
+                      View vehicle
+                    </Link>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
     </>
   )
 }
 
 export function VehiclesPage() {
+  const [vehicles, setVehicles] = useState<VehicleSummary[]>([])
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    void listVehicles()
+      .then((result) => {
+        if (active) {
+          setVehicles(result.vehicles)
+          setNextCursor(result.nextCursor)
+        }
+      })
+      .catch((loadError: unknown) => {
+        if (active) setError(getApiErrorMessage(loadError, 'Unable to load vehicles.'))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  async function loadMore() {
+    if (!nextCursor) return
+    setLoadingMore(true)
+    setError(null)
+    try {
+      const result = await listVehicles({ cursor: nextCursor })
+      setVehicles((current) => [...current, ...result.vehicles])
+      setNextCursor(result.nextCursor)
+    } catch (loadError) {
+      setError(getApiErrorMessage(loadError, 'Unable to load more vehicles.'))
+    } finally {
+      setLoadingMore(false)
+    }
+  }
+
   return (
     <>
       <PageHeader
         eyebrow="Owner workspace"
         title="Vehicles"
-        description="Vehicle passports associated with your account will be listed here."
+        description="Vehicle passports associated with your account."
         actions={
           <Link className={primaryButtonClass} to="/vehicles/new">
             <CarFront aria-hidden="true" size={17} />
@@ -185,16 +313,98 @@ export function VehiclesPage() {
           </Link>
         }
       />
-      <EmptyState
-        description="Vehicle records will appear after vehicle registration and account APIs are implemented."
-        icon={<CarFront aria-hidden="true" size={22} />}
-        title="No vehicle data loaded"
-      />
+      {error && <p className="mb-4 text-sm text-rose-200" role="alert">{error}</p>}
+      {loading ? (
+        <p className="text-sm text-slate-400">Loading vehicles…</p>
+      ) : vehicles.length === 0 ? (
+        <EmptyState
+          description="Register a vehicle to create its private passport profile."
+          icon={<CarFront aria-hidden="true" size={22} />}
+          title="No vehicles yet"
+          action={
+            <Link className={primaryButtonClass} to="/vehicles/new">
+              Register a vehicle
+            </Link>
+          }
+        />
+      ) : (
+        <>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {vehicles.map((vehicle) => (
+              <Link
+                className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 transition hover:border-cyan-300/50"
+                key={vehicle.id}
+                to={`/vehicles/${vehicle.id}`}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className="text-lg font-semibold text-white">
+                    {vehicle.modelYear ? `${vehicle.modelYear} ` : ''}
+                    {vehicle.make} {vehicle.model}
+                  </h2>
+                  <span className="rounded-full border border-slate-700 px-2.5 py-1 text-xs text-slate-300">
+                    {vehicle.status}
+                  </span>
+                </div>
+                <p className="mt-3 font-mono text-sm tracking-wider text-cyan-200">
+                  {vehicle.vin}
+                </p>
+                <p className="mt-3 text-xs text-slate-500">
+                  Added {new Date(vehicle.createdAt).toLocaleDateString()}
+                </p>
+              </Link>
+            ))}
+          </div>
+          {nextCursor && (
+            <button
+              className={`${secondaryButtonClass} mt-5`}
+              disabled={loadingMore}
+              onClick={() => void loadMore()}
+              type="button"
+            >
+              {loadingMore ? 'Loading…' : 'Load more'}
+            </button>
+          )}
+        </>
+      )}
     </>
   )
 }
 
 export function VehicleRegistrationPage() {
+  const navigate = useNavigate()
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError(null)
+    setSubmitting(true)
+    const formData = new FormData(event.currentTarget)
+    const modelYear = readFormValue(formData, 'modelYear')
+    const bodyType = readFormValue(formData, 'bodyType')
+    const color = readFormValue(formData, 'color')
+    const registrationNumber = readFormValue(formData, 'registrationNumber')
+    const engineNumber = readFormValue(formData, 'engineNumber')
+
+    try {
+      const vehicle = await createVehicle({
+        vin: readFormValue(formData, 'vin'),
+        make: readFormValue(formData, 'make'),
+        model: readFormValue(formData, 'model'),
+        ...(modelYear ? { modelYear: Number(modelYear) } : {}),
+        ...(bodyType ? { bodyType } : {}),
+        ...(color ? { color } : {}),
+        ...(registrationNumber ? { registrationNumber } : {}),
+        ...(engineNumber ? { engineNumber } : {}),
+      })
+      navigate(`/vehicles/${vehicle.id}`)
+    } catch (submitError) {
+      setError(getApiErrorMessage(submitError, 'Unable to register this vehicle.'))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   return (
     <>
       <PageHeader
@@ -202,131 +412,869 @@ export function VehicleRegistrationPage() {
         title="Register a vehicle"
         description="Create a passport profile using the vehicle identification number and basic details."
       />
-      <PreviewForm
-        description="VIN formatting checks and duplicate prevention will be enforced by the backend when this form is connected."
-        title="Vehicle details"
-      >
-        <form className="grid gap-5 sm:grid-cols-2">
+      <section className="max-w-3xl rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-8">
+        <div className="mb-6">
+          <h2 className="text-lg font-semibold text-white">Vehicle details</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-400">
+            A valid-looking VIN is not proof of identity, authenticity, or ownership.
+          </p>
+        </div>
+        <form className="grid gap-5 sm:grid-cols-2" onSubmit={handleSubmit}>
           <div className="sm:col-span-2">
-            <FormField
-              hint="A valid-looking VIN is not proof of authenticity or ownership."
+            <VehicleInput
+              autoComplete="off"
+              hint="Enter 17 characters. Letters I, O, and Q are not used in VINs."
               label="Vehicle identification number (VIN)"
+              maxLength={17}
+              minLength={17}
+              name="vin"
+              pattern="[A-HJ-NPR-Z0-9a-hj-npr-z]{17}"
               placeholder="17-character VIN"
+              required
             />
           </div>
-          <FormField label="Make" placeholder="e.g. Toyota" />
-          <FormField label="Model" placeholder="e.g. Corolla" />
-          <FormField label="Model year" placeholder="e.g. 2022" type="number" />
-          <FormField label="Body type (optional)" placeholder="e.g. Sedan" />
-          <div className="sm:col-span-2">
-            <FormField label="Color (optional)" placeholder="e.g. Silver" />
+          <VehicleInput label="Make" maxLength={100} name="make" required />
+          <VehicleInput label="Model" maxLength={100} name="model" required />
+          <VehicleInput
+            label="Model year (optional)"
+            max={maxVehicleModelYear}
+            min={1886}
+            name="modelYear"
+            type="number"
+          />
+          <VehicleInput label="Body type (optional)" maxLength={80} name="bodyType" />
+          <VehicleInput label="Color (optional)" maxLength={80} name="color" />
+          <div className="rounded-lg border border-slate-700 bg-slate-950/70 p-4 sm:col-span-2">
+            <h3 className="text-sm font-medium text-slate-200">Private details</h3>
+            <p className="mt-1 text-xs leading-5 text-slate-500">
+              Registration and engine numbers are visible only to authorized account users,
+              not in public VIN or QR lookups.
+            </p>
+            <div className="mt-4 grid gap-5 sm:grid-cols-2">
+              <VehicleInput
+                label="Registration number (optional)"
+                maxLength={80}
+                name="registrationNumber"
+              />
+              <VehicleInput
+                label="Engine number (optional)"
+                maxLength={100}
+                name="engineNumber"
+              />
+            </div>
           </div>
           <div className="sm:col-span-2">
-            <button className={`${primaryButtonClass} cursor-not-allowed opacity-50`} disabled type="button">
-              Registration API not connected
+            {error && <p className="mb-4 text-sm text-rose-200" role="alert">{error}</p>}
+            <button
+              className={`${primaryButtonClass} disabled:cursor-wait disabled:opacity-60`}
+              disabled={submitting}
+              type="submit"
+            >
+              {submitting ? 'Registering…' : 'Create vehicle passport'}
             </button>
           </div>
         </form>
-      </PreviewForm>
+      </section>
     </>
   )
 }
 
 export function VehiclePassportPage() {
+  const { vehicleId } = useParams()
+  const [vehicle, setVehicle] = useState<Vehicle | null>(null)
+  const [events, setEvents] = useState<VehicleEvent[]>([])
+  const [eventsLoading, setEventsLoading] = useState(true)
+  const [eventsError, setEventsError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [copyMessage, setCopyMessage] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    if (!vehicleId) return
+
+    void getVehicle(vehicleId)
+      .then((result) => {
+        if (active) setVehicle(result)
+      })
+      .catch((loadError: unknown) => {
+        if (active) setError(getApiErrorMessage(loadError, 'Unable to load this vehicle.'))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [vehicleId])
+
+  useEffect(() => {
+    let active = true
+    if (!vehicleId) return
+    void getVehicleEvents(vehicleId)
+      .then((result) => {
+        if (active) setEvents(result)
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setEventsError(getApiErrorMessage(loadError, 'Unable to load vehicle events.'))
+        }
+      })
+      .finally(() => {
+        if (active) setEventsLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [vehicleId])
+
+  async function copyPassportLink() {
+    if (!vehicle) return
+    const passportUrl = `${window.location.origin}/verify/${vehicle.passportToken}`
+    try {
+      await navigator.clipboard.writeText(passportUrl)
+      setCopyMessage('Passport link copied.')
+    } catch {
+      setCopyMessage('Copy is unavailable in this browser; use the link below.')
+    }
+  }
+
   return (
     <>
       <PageHeader
         eyebrow="Vehicle passport"
-        title="Passport details"
-        description="This route is ready for vehicle data, ownership permissions, and a reviewed event timeline."
+        title={vehicle ? `${vehicle.make} ${vehicle.model}` : 'Passport details'}
+        description="Private vehicle details and a public, privacy-filtered passport link."
       />
-      <EmptyState
-        description="The vehicle details API is not implemented yet. No VIN or owner details are displayed in this preview."
-        icon={<FileSearch aria-hidden="true" size={22} />}
-        title="Vehicle data unavailable"
-        action={
-          <Link className={secondaryButtonClass} to="/vehicles">
+      {!vehicleId ? (
+        <p className="text-sm text-rose-200" role="alert">Vehicle identifier is missing.</p>
+      ) : loading ? (
+        <p className="text-sm text-slate-400">Loading vehicle passport…</p>
+      ) : error || !vehicle ? (
+        <div>
+          <p className="text-sm text-rose-200" role="alert">
+            {error ?? 'Vehicle data is unavailable.'}
+          </p>
+          <Link className={`${secondaryButtonClass} mt-4`} to="/vehicles">
             Back to vehicles
           </Link>
-        }
-      />
+        </div>
+      ) : (
+        <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
+          <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-8">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p className="font-mono text-sm tracking-wider text-cyan-200">{vehicle.vin}</p>
+                <p className="mt-2 text-sm text-slate-400">
+                  {vehicle.modelYear ?? 'Year not provided'} · {vehicle.status}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Link className={secondaryButtonClass} to={`/vehicles/${vehicle.id}/events/new`}>
+                  Submit event
+                </Link>
+                <Link className={secondaryButtonClass} to="/vehicles">
+                  Back to vehicles
+                </Link>
+              </div>
+            </div>
+            <dl className="mt-7 grid gap-4 sm:grid-cols-2">
+              <VehicleDetail label="Make" value={vehicle.make} />
+              <VehicleDetail label="Model" value={vehicle.model} />
+              <VehicleDetail label="Body type" value={vehicle.bodyType} />
+              <VehicleDetail label="Color" value={vehicle.color} />
+              <VehicleDetail label="Registration number" value={vehicle.registrationNumber} />
+              <VehicleDetail label="Engine number" value={vehicle.engineNumber} />
+              <VehicleDetail
+                label="Registered"
+                value={new Date(vehicle.createdAt).toLocaleDateString()}
+              />
+            </dl>
+            <div className="mt-7 border-t border-slate-800 pt-5">
+              <h2 className="font-semibold text-white">Ownership access</h2>
+              <ul className="mt-3 space-y-2">
+                {vehicle.owners
+                  .filter((owner) => owner.status === 'ACTIVE' && !owner.validTo)
+                  .map((owner) => (
+                    <li className="text-sm text-slate-300" key={`${owner.userId}-${owner.validFrom}`}>
+                      {owner.relationshipType.replace('_', ' ')} · active since{' '}
+                      {new Date(owner.validFrom).toLocaleDateString()}
+                    </li>
+                  ))}
+              </ul>
+            </div>
+            <p className="mt-6 text-xs leading-5 text-slate-500">
+              A valid-looking VIN and a passport record do not independently prove ownership,
+              vehicle authenticity, or the accuracy of submitted details.
+            </p>
+            <div className="mt-7 border-t border-slate-800 pt-5">
+              <h2 className="font-semibold text-white">Lifecycle history</h2>
+              {eventsLoading ? (
+                <p className="mt-3 text-sm text-slate-400">Loading vehicle events…</p>
+              ) : eventsError ? (
+                <p className="mt-3 text-sm text-rose-200" role="alert">{eventsError}</p>
+              ) : events.length === 0 ? (
+                <p className="mt-3 text-sm text-slate-400">No lifecycle events have been submitted.</p>
+              ) : (
+                <ol className="mt-4 space-y-4">
+                  {events.map((event) => (
+                    <li className="rounded-xl border border-slate-800 bg-slate-950/60 p-4" key={event.id}>
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <h3 className="font-medium text-white">
+                            {event.eventType.replaceAll('_', ' ')}
+                          </h3>
+                          <p className="mt-1 text-xs text-slate-400">
+                            {new Date(event.eventDate).toLocaleDateString()} · {eventStatusLabel(event.status)}
+                          </p>
+                        </div>
+                        <span className="text-xs text-slate-500">
+                          Submitted by {event.submittedBy.fullName}
+                        </span>
+                      </div>
+                      <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-300">
+                        {event.description}
+                      </p>
+                      {event.mileageKm !== null && (
+                        <p className="mt-2 text-sm text-slate-400">
+                          Odometer: {event.mileageKm.toLocaleString()} km
+                        </p>
+                      )}
+                      {event.rejectionReason && (
+                        <p className="mt-2 text-sm text-rose-200">
+                          Reviewer note: {event.rejectionReason}
+                        </p>
+                      )}
+                      {event.anomalies.length > 0 && (
+                        <p className="mt-3 flex items-center gap-2 text-sm text-amber-200">
+                          <TriangleAlert aria-hidden="true" size={16} />
+                          Mileage alert flagged for human review; this is not a fraud finding.
+                        </p>
+                      )}
+                      {event.evidenceFiles.length > 0 && (
+                        <ul className="mt-3 space-y-2">
+                          {event.evidenceFiles.map((file) => (
+                            <li key={file.id}>
+                              <a
+                                className="inline-flex items-center gap-2 text-sm text-cyan-200 underline"
+                                href={getEvidenceDownloadUrl(event.id, file.id)}
+                                rel="noreferrer"
+                                target="_blank"
+                              >
+                                <Download aria-hidden="true" size={15} />
+                                {file.originalFileName} ({formatFileSize(file.sizeBytes)})
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {['APPROVED', 'ANCHOR_PENDING', 'ANCHORED', 'ANCHOR_FAILED'].includes(event.status) &&
+                        !events.some((candidate) => candidate.supersedesEventId === event.id) && (
+                          <Link
+                            className="mt-3 inline-block text-sm text-cyan-200 underline"
+                            to={`/vehicles/${vehicle.id}/events/new?supersedesEventId=${encodeURIComponent(event.id)}`}
+                          >
+                            Submit a correction
+                          </Link>
+                        )}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          </section>
+
+          <aside className="h-fit rounded-2xl border border-slate-800 bg-slate-900/60 p-5 text-center">
+            <h2 className="font-semibold text-white">Public passport link</h2>
+            <p className="mt-2 text-sm text-slate-400">
+              The QR link shows only public vehicle details.
+            </p>
+            <div className="mx-auto mt-5 inline-block rounded-xl bg-white p-3">
+              <QRCodeSVG
+                aria-label="QR code for public vehicle passport"
+                size={196}
+                value={`${window.location.origin}/verify/${vehicle.passportToken}`}
+              />
+            </div>
+            <button
+              className={`${secondaryButtonClass} mt-4 w-full`}
+              onClick={() => void copyPassportLink()}
+              type="button"
+            >
+              Copy passport link
+            </button>
+            {copyMessage && <p className="mt-3 text-xs text-slate-400" role="status">{copyMessage}</p>}
+            <Link
+              className="mt-4 block break-all text-xs text-cyan-200 underline"
+              to={`/verify/${vehicle.passportToken}`}
+            >
+              Open public passport
+            </Link>
+          </aside>
+        </div>
+      )}
     </>
   )
 }
 
 export function EventSubmissionPage() {
+  const { vehicleId } = useParams()
+  const [searchParams] = useSearchParams()
+  const [vehicle, setVehicle] = useState<Vehicle | null>(null)
+  const [vin, setVin] = useState('')
+  const [eventType, setEventType] = useState<ContributorEventType>('MAINTENANCE')
+  const [eventDate, setEventDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [description, setDescription] = useState('')
+  const [mileageKm, setMileageKm] = useState('')
+  const [locationText, setLocationText] = useState('')
+  const [evidence, setEvidence] = useState<File[]>([])
+  const [loadingVehicle, setLoadingVehicle] = useState(Boolean(vehicleId))
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [submittedEvent, setSubmittedEvent] = useState<VehicleEvent | null>(null)
+  const supersedesEventId = searchParams.get('supersedesEventId') ?? undefined
+
+  useEffect(() => {
+    let active = true
+    if (!vehicleId) return
+    void getVehicle(vehicleId)
+      .then((result) => {
+        if (active) {
+          setVehicle(result)
+          setVin(result.vin)
+        }
+      })
+      .catch((loadError: unknown) => {
+        if (active) setError(getApiErrorMessage(loadError, 'Unable to load this vehicle.'))
+      })
+      .finally(() => {
+        if (active) setLoadingVehicle(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [vehicleId])
+
+  function handleEvidenceChange(files: FileList | null) {
+    const selected = Array.from(files ?? [])
+    if (selected.length > 5) {
+      setError('Attach no more than five files.')
+      setEvidence([])
+      return
+    }
+    if (selected.some((file) => file.size > 10 * 1024 * 1024)) {
+      setError('Each evidence file must be 10 MB or smaller.')
+      setEvidence([])
+      return
+    }
+    setError(null)
+    setEvidence(selected)
+  }
+
+  async function handleSubmit(formEvent: FormEvent<HTMLFormElement>) {
+    formEvent.preventDefault()
+    setError(null)
+    if (!vehicleId && vin.trim().length !== 17) {
+      setError('Enter the 17-character vehicle VIN.')
+      return
+    }
+    if (evidence.length === 0) {
+      setError('Attach at least one evidence file.')
+      return
+    }
+    setSubmitting(true)
+    try {
+      const event = await submitVehicleEvent({
+        ...(vehicleId ? { vehicleId } : { vin: vin.trim().toUpperCase() }),
+        event: {
+          eventType,
+          eventDate,
+          description,
+          ...(mileageKm ? { mileageKm: Number(mileageKm) } : {}),
+          ...(locationText.trim() ? { locationText: locationText.trim() } : {}),
+          ...(supersedesEventId ? { supersedesEventId } : {}),
+        },
+        evidence,
+      })
+      setSubmittedEvent(event)
+    } catch (submitError: unknown) {
+      setError(getApiErrorMessage(submitError, 'Unable to submit this lifecycle event.'))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  function resetSubmission() {
+    setSubmittedEvent(null)
+    setDescription('')
+    setMileageKm('')
+    setLocationText('')
+    setEvidence([])
+    setEventDate(new Date().toISOString().slice(0, 10))
+  }
+
   return (
     <>
       <PageHeader
-        eyebrow="Contributor workspace"
+        eyebrow="Lifecycle records"
         title="Submit a lifecycle event"
-        description="Maintenance, mileage, inspection, and ownership-status records will enter a human review process."
+        description="Provide a dated vehicle record and supporting evidence. A reviewer must approve it before it appears in the public passport."
       />
-      <PreviewForm
-        description="Approved records are not shown as blockchain-verified unless their hash is actually anchored and checked."
-        title="Event details"
-      >
-        <form className="grid gap-5 sm:grid-cols-2">
-          <FormField label="Vehicle VIN" placeholder="Enter the vehicle VIN" />
-          <div>
-            <label className="block text-sm font-medium text-slate-200" htmlFor="event-type">
-              Event type
-            </label>
-            <select
-              className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-cyan-300 focus:outline-none focus:ring-2 focus:ring-cyan-300/20"
-              defaultValue=""
-              id="event-type"
-            >
-              <option disabled value="">
-                Select a category
-              </option>
-              <option value="maintenance">Maintenance</option>
-              <option value="mileage">Mileage</option>
-              <option value="inspection">Inspection</option>
-              <option value="ownership-status">Ownership status</option>
-            </select>
-          </div>
-          <FormField label="Event date" type="date" />
-          <FormField label="Odometer (km), if applicable" placeholder="e.g. 45000" type="number" />
-          <div className="sm:col-span-2">
-            <label className="block text-sm font-medium text-slate-200" htmlFor="event-description">
-              Description
-            </label>
-            <textarea
-              className="mt-2 min-h-28 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-600 focus:border-cyan-300 focus:outline-none focus:ring-2 focus:ring-cyan-300/20"
-              id="event-description"
-              placeholder="Describe the event"
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <button className={`${primaryButtonClass} cursor-not-allowed opacity-50`} disabled type="button">
-              Event submission API not connected
+      {submittedEvent ? (
+        <section className="max-w-3xl rounded-2xl border border-emerald-300/20 bg-emerald-300/5 p-6">
+          <h2 className="text-lg font-semibold text-emerald-100">Event submitted for review</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-300">
+            The record and {submittedEvent.evidenceFiles.length} evidence file(s) are saved privately.
+            It will appear in the passport only after a reviewer approves it.
+          </p>
+          <div className="mt-5 flex flex-wrap gap-3">
+            {vehicleId && (
+              <Link className={secondaryButtonClass} to={`/vehicles/${vehicleId}`}>
+                View vehicle history
+              </Link>
+            )}
+            <button className={primaryButtonClass} onClick={resetSubmission} type="button">
+              Submit another event
             </button>
           </div>
-        </form>
-      </PreviewForm>
+        </section>
+      ) : (
+        <section className="max-w-3xl rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-8">
+          {supersedesEventId && (
+            <p className="mb-5 rounded-lg border border-amber-300/20 bg-amber-300/5 p-3 text-sm text-amber-100">
+              This submission will be reviewed as a correction. The existing approved record remains unchanged unless the correction is approved.
+            </p>
+          )}
+          {loadingVehicle ? (
+            <p className="text-sm text-slate-400">Loading vehicle…</p>
+          ) : (
+            <form className="grid gap-5 sm:grid-cols-2" onSubmit={handleSubmit}>
+              <div>
+                <label className="block text-sm font-medium text-slate-200" htmlFor="event-vin">
+                  Vehicle VIN
+                </label>
+                <input
+                  autoComplete="off"
+                  className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 font-mono text-sm uppercase text-white focus:border-cyan-300 focus:outline-none"
+                  id="event-vin"
+                  maxLength={17}
+                  minLength={17}
+                  onChange={(event) => setVin(event.target.value.toUpperCase())}
+                  pattern="[A-HJ-NPR-Z0-9]{17}"
+                  readOnly={Boolean(vehicleId)}
+                  required
+                  value={vehicleId ? vehicle?.vin ?? '' : vin}
+                />
+                {vehicle && (
+                  <p className="mt-1 text-xs text-slate-500">
+                    {vehicle.make} {vehicle.model} · {vehicle.status}
+                  </p>
+                )}
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-200" htmlFor="event-type">
+                  Event type
+                </label>
+                <select
+                  className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-cyan-300 focus:outline-none"
+                  id="event-type"
+                  onChange={(event) => setEventType(event.target.value as ContributorEventType)}
+                  value={eventType}
+                >
+                  {contributorEventTypes.map((type) => (
+                    <option key={type} value={type}>{eventTypeLabels[type]}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-200" htmlFor="event-date">
+                  Event date
+                </label>
+                <input
+                  className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-cyan-300 focus:outline-none"
+                  id="event-date"
+                  max={currentIsoDate}
+                  onChange={(event) => setEventDate(event.target.value)}
+                  required
+                  type="date"
+                  value={eventDate}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-200" htmlFor="event-mileage">
+                  Odometer (km){eventType === 'MILEAGE' ? ' *' : ''}
+                </label>
+                <input
+                  className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-cyan-300 focus:outline-none"
+                  id="event-mileage"
+                  min={0}
+                  onChange={(event) => setMileageKm(event.target.value)}
+                  required={eventType === 'MILEAGE'}
+                  type="number"
+                  value={mileageKm}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-sm font-medium text-slate-200" htmlFor="event-location">
+                  Location (optional)
+                </label>
+                <input
+                  className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-cyan-300 focus:outline-none"
+                  id="event-location"
+                  maxLength={240}
+                  onChange={(event) => setLocationText(event.target.value)}
+                  value={locationText}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-sm font-medium text-slate-200" htmlFor="event-description">
+                  Description
+                </label>
+                <textarea
+                  className="mt-2 min-h-28 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-600 focus:border-cyan-300 focus:outline-none"
+                  id="event-description"
+                  maxLength={5000}
+                  minLength={10}
+                  onChange={(event) => setDescription(event.target.value)}
+                  placeholder="Describe the maintenance, reading, inspection, or ownership record."
+                  required
+                  value={description}
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-sm font-medium text-slate-200" htmlFor="event-evidence">
+                  Evidence files (PDF, JPEG, or PNG; up to 5 files, 10 MB each)
+                </label>
+                <input
+                  accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                  className="mt-2 block w-full text-sm text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-700 file:px-3 file:py-2 file:text-sm file:font-medium file:text-white"
+                  id="event-evidence"
+                  multiple
+                  onChange={(event) => handleEvidenceChange(event.target.files)}
+                  required
+                  type="file"
+                />
+                {evidence.length > 0 && (
+                  <ul className="mt-3 space-y-1 text-xs text-slate-400">
+                    {evidence.map((file) => (
+                      <li key={`${file.name}-${file.lastModified}`}>
+                        {file.name} · {formatFileSize(file.size)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              {error && (
+                <p className="sm:col-span-2 rounded-lg border border-rose-300/20 bg-rose-300/5 p-3 text-sm text-rose-200" role="alert">
+                  {error}
+                </p>
+              )}
+              <div className="sm:col-span-2">
+                <button className={`${primaryButtonClass} disabled:cursor-wait disabled:opacity-60`} disabled={submitting} type="submit">
+                  <Upload aria-hidden="true" size={17} />
+                  {submitting ? 'Uploading evidence…' : 'Submit for review'}
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
+      )}
     </>
   )
 }
 
 export function ReviewQueuePage() {
+  const [events, setEvents] = useState<VehicleEvent[]>([])
+  const [anomalies, setAnomalies] = useState<MileageAnomaly[]>([])
+  const [rejectionReasons, setRejectionReasons] = useState<Record<string, string>>({})
+  const [resolutionNotes, setResolutionNotes] = useState<Record<string, string>>({})
+  const [loading, setLoading] = useState(true)
+  const [reviewingId, setReviewingId] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  async function refreshReviewData() {
+    const [queue, alerts] = await Promise.all([getReviewQueue(), getMileageAnomalies()])
+    setEvents(queue)
+    setAnomalies(alerts)
+  }
+
+  useEffect(() => {
+    let active = true
+    void Promise.all([getReviewQueue(), getMileageAnomalies()])
+      .then(([queue, alerts]) => {
+        if (active) {
+          setEvents(queue)
+          setAnomalies(alerts)
+        }
+      })
+      .catch((loadError: unknown) => {
+        if (active) setError(getApiErrorMessage(loadError, 'Unable to load review records.'))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  async function handleReview(eventId: string, status: 'APPROVED' | 'REJECTED') {
+    setError(null)
+    setNotice(null)
+    const rejectionReason = rejectionReasons[eventId]?.trim()
+    if (status === 'REJECTED' && (!rejectionReason || rejectionReason.length < 5)) {
+      setError('Enter a rejection reason of at least five characters.')
+      return
+    }
+    setReviewingId(eventId)
+    try {
+      const result = await reviewVehicleEvent(eventId, {
+        status,
+        ...(status === 'REJECTED' && rejectionReason ? { rejectionReason } : {}),
+      })
+      setEvents((current) => current.filter((entry) => entry.id !== eventId))
+      if (result.mileageAnomaly) {
+        setNotice('Approved with a mileage alert. The reading has been flagged for human review, not treated as a fraud finding.')
+        setAnomalies(await getMileageAnomalies())
+      } else {
+        setNotice(status === 'APPROVED' ? 'Event approved.' : 'Event rejected.')
+      }
+    } catch (reviewError: unknown) {
+      setError(getApiErrorMessage(reviewError, 'Unable to update this event.'))
+    } finally {
+      setReviewingId(null)
+    }
+  }
+
+  async function handleAnomalyResolution(
+    anomalyId: string,
+    status: 'RESOLVED' | 'DISMISSED',
+  ) {
+    const resolutionNote = resolutionNotes[anomalyId]?.trim()
+    if (!resolutionNote || resolutionNote.length < 5) {
+      setError('Enter a resolution note of at least five characters.')
+      return
+    }
+    setError(null)
+    setNotice(null)
+    setReviewingId(anomalyId)
+    try {
+      await resolveMileageAnomaly(anomalyId, { status, resolutionNote })
+      await refreshReviewData()
+      setNotice(status === 'RESOLVED' ? 'Mileage alert resolved.' : 'Mileage alert dismissed.')
+    } catch (resolutionError: unknown) {
+      setError(getApiErrorMessage(resolutionError, 'Unable to update this mileage alert.'))
+    } finally {
+      setReviewingId(null)
+    }
+  }
+
   return (
     <>
       <PageHeader
         eyebrow="Reviewer workspace"
         title="Review queue"
-        description="Submitted records will be available for review by an authorized reviewer."
+        description="Review evidence before approval. Approved events appear in the public passport; approval alone does not mean blockchain verification."
       />
-      <EmptyState
-        description="No review data is loaded. Review permissions and event APIs are not active yet."
-        icon={<ClipboardCheck aria-hidden="true" size={22} />}
-        title="Review queue is empty"
-      />
+      {error && (
+        <p className="mb-5 max-w-4xl rounded-lg border border-rose-300/20 bg-rose-300/5 p-4 text-sm text-rose-200" role="alert">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p className="mb-5 max-w-4xl rounded-lg border border-emerald-300/20 bg-emerald-300/5 p-4 text-sm text-emerald-100" role="status">
+          {notice}
+        </p>
+      )}
+      <section className="max-w-5xl">
+        <h2 className="mb-4 text-lg font-semibold text-white">Pending submissions</h2>
+        {loading ? (
+          <p className="text-sm text-slate-400">Loading review queue…</p>
+        ) : events.length === 0 ? (
+          <EmptyState
+            description="New submissions with private evidence will appear here."
+            icon={<ClipboardCheck aria-hidden="true" size={22} />}
+            title="No events awaiting review"
+          />
+        ) : (
+          <div className="space-y-4">
+            {events.map((event) => (
+              <article className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-7" key={event.id}>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-lg font-semibold text-white">
+                      {event.eventType.replaceAll('_', ' ')} · {event.vehicle.make} {event.vehicle.model}
+                    </h3>
+                    <p className="mt-1 font-mono text-xs text-cyan-200">{event.vehicle.vin}</p>
+                  </div>
+                  <span className="text-xs text-slate-400">
+                    Submitted {new Date(event.submittedAt).toLocaleString()} by {event.submittedBy.fullName}
+                  </span>
+                </div>
+                <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-slate-300">
+                  {event.description}
+                </p>
+                <p className="mt-3 text-sm text-slate-400">
+                  Event date: {new Date(event.eventDate).toLocaleDateString()}
+                  {event.mileageKm !== null && ` · Odometer: ${event.mileageKm.toLocaleString()} km`}
+                </p>
+                {event.locationText && <p className="mt-2 text-sm text-slate-400">Location: {event.locationText}</p>}
+                <ul className="mt-4 space-y-2">
+                  {event.evidenceFiles.map((file) => (
+                    <li key={file.id}>
+                      <a
+                        className="inline-flex items-center gap-2 text-sm text-cyan-200 underline"
+                        href={getEvidenceDownloadUrl(event.id, file.id)}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        <Download aria-hidden="true" size={15} />
+                        {file.originalFileName} ({formatFileSize(file.sizeBytes)})
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+                <label className="mt-5 block text-sm font-medium text-slate-200" htmlFor={`reject-${event.id}`}>
+                  Rejection reason (required to reject)
+                </label>
+                <textarea
+                  className="mt-2 min-h-20 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-cyan-300 focus:outline-none"
+                  id={`reject-${event.id}`}
+                  maxLength={2000}
+                  onChange={(change) => setRejectionReasons((current) => ({
+                    ...current,
+                    [event.id]: change.target.value,
+                  }))}
+                  value={rejectionReasons[event.id] ?? ''}
+                />
+                <div className="mt-4 flex flex-wrap gap-3">
+                  <button
+                    className={`${primaryButtonClass} disabled:opacity-50`}
+                    disabled={reviewingId !== null}
+                    onClick={() => void handleReview(event.id, 'APPROVED')}
+                    type="button"
+                  >
+                    Approve
+                  </button>
+                  <button
+                    className={`${secondaryButtonClass} disabled:opacity-50`}
+                    disabled={reviewingId !== null}
+                    onClick={() => void handleReview(event.id, 'REJECTED')}
+                    type="button"
+                  >
+                    Reject
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+      <section className="mt-10 max-w-5xl">
+        <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-white">
+          <TriangleAlert aria-hidden="true" className="text-amber-200" size={19} />
+          Mileage alerts
+        </h2>
+        {anomalies.length === 0 ? (
+          <p className="text-sm text-slate-400">No open mileage alerts.</p>
+        ) : (
+          <div className="space-y-3">
+            {anomalies.map((anomaly) => (
+              <article className="rounded-xl border border-amber-300/20 bg-amber-300/5 p-4" key={anomaly.id}>
+                <p className="font-medium text-amber-100">
+                  {anomaly.event.vehicle.make} {anomaly.event.vehicle.model} · VIN {anomaly.event.vehicle.vin}
+                </p>
+                <p className="mt-1 text-sm text-slate-300">
+                  {anomaly.event.mileageKm?.toLocaleString()} km recorded on{' '}
+                  {new Date(anomaly.event.eventDate).toLocaleDateString()}. Check neighboring accepted readings;
+                  out-of-order data can also explain this alert.
+                </p>
+                <label className="mt-3 block text-sm font-medium text-slate-200" htmlFor={`anomaly-${anomaly.id}`}>
+                  Review note
+                </label>
+                <input
+                  className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-cyan-300 focus:outline-none"
+                  id={`anomaly-${anomaly.id}`}
+                  maxLength={2000}
+                  onChange={(change) => setResolutionNotes((current) => ({
+                    ...current,
+                    [anomaly.id]: change.target.value,
+                  }))}
+                  value={resolutionNotes[anomaly.id] ?? ''}
+                />
+                <div className="mt-3 flex flex-wrap gap-3">
+                  <button
+                    className={primaryButtonClass}
+                    disabled={reviewingId !== null}
+                    onClick={() => void handleAnomalyResolution(anomaly.id, 'RESOLVED')}
+                    type="button"
+                  >
+                    Mark reviewed
+                  </button>
+                  <button
+                    className={secondaryButtonClass}
+                    disabled={reviewingId !== null}
+                    onClick={() => void handleAnomalyResolution(anomaly.id, 'DISMISSED')}
+                    type="button"
+                  >
+                    Dismiss alert
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
     </>
   )
 }
 
 export function VerificationPage() {
+  const { token } = useParams()
+  const [vin, setVin] = useState('')
+  const [vehicle, setVehicle] = useState<PublicVehicle | null>(null)
+  const [loading, setLoading] = useState(Boolean(token))
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!token) return
+    let active = true
+    void getPublicVehicleByToken(token)
+      .then((result) => {
+        if (active) {
+          setVehicle(result)
+          setError(null)
+        }
+      })
+      .catch((lookupError: unknown) => {
+        if (active) {
+          setVehicle(null)
+          setError(getApiErrorMessage(lookupError, 'Unable to load this public passport.'))
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [token])
+
+  async function handleVinLookup(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setLoading(true)
+    setError(null)
+    setVehicle(null)
+    try {
+      setVehicle(await getPublicVehicleByVin(vin))
+    } catch (lookupError) {
+      setError(getApiErrorMessage(lookupError, 'Unable to verify this VIN.'))
+    } finally {
+      setLoading(false)
+    }
+  }
+
   return (
     <>
       <PageHeader
@@ -334,22 +1282,96 @@ export function VerificationPage() {
         title="Find a vehicle passport"
         description="Search by VIN or use a passport QR link to view the public, privacy-filtered record."
       />
-      <PreviewForm
-        description="The search interface is prepared, but VIN and QR lookup APIs are not connected yet."
-        title="Passport lookup"
-      >
-        <form className="space-y-5">
-          <FormField
-            hint="A VIN identifies a lookup target; it does not prove a vehicle's authenticity."
-            label="Vehicle identification number (VIN)"
-            placeholder="Enter a 17-character VIN"
-          />
-          <button className={`${primaryButtonClass} cursor-not-allowed opacity-50`} disabled type="button">
+      <section className="max-w-3xl rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-8">
+        <h2 className="text-lg font-semibold text-white">Passport lookup</h2>
+        <p className="mt-2 text-sm leading-6 text-slate-400">
+          Search the public record by VIN. A valid-looking VIN is not proof of authenticity
+          or ownership.
+        </p>
+        <form className="mt-6 space-y-5" onSubmit={handleVinLookup}>
+          <div>
+            <label className="block text-sm font-medium text-slate-200" htmlFor="public-vin">
+              Vehicle identification number (VIN)
+            </label>
+            <input
+              autoComplete="off"
+              className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 font-mono text-sm uppercase text-white focus:border-cyan-300 focus:outline-none"
+              id="public-vin"
+              maxLength={17}
+              minLength={17}
+              onChange={(event) => setVin(event.target.value.toUpperCase())}
+              pattern="[A-HJ-NPR-Z0-9]{17}"
+              placeholder="17-character VIN"
+              required
+              value={vin}
+            />
+          </div>
+          <button
+            className={`${primaryButtonClass} disabled:cursor-wait disabled:opacity-60`}
+            disabled={loading}
+            type="submit"
+          >
             <Search aria-hidden="true" size={17} />
-            Verification API not connected
+            {loading ? 'Looking up…' : 'Find passport'}
           </button>
         </form>
-      </PreviewForm>
+      </section>
+      {error && (
+        <p className="mt-5 max-w-3xl rounded-lg border border-rose-300/20 bg-rose-300/5 p-4 text-sm text-rose-200" role="alert">
+          {error}
+        </p>
+      )}
+      {vehicle && (
+        <section className="mt-5 max-w-3xl rounded-2xl border border-cyan-300/20 bg-slate-900/60 p-5 sm:p-8">
+          <p className="text-xs font-semibold uppercase tracking-wide text-cyan-200">
+            Public vehicle details
+          </p>
+          <h2 className="mt-2 text-2xl font-semibold text-white">
+            {vehicle.modelYear ? `${vehicle.modelYear} ` : ''}
+            {vehicle.make} {vehicle.model}
+          </h2>
+          <p className="mt-3 font-mono text-sm tracking-wider text-slate-300">{vehicle.vin}</p>
+          <dl className="mt-5 grid gap-3 sm:grid-cols-2">
+            <VehicleDetail label="Body type" value={vehicle.bodyType} />
+            <VehicleDetail label="Color" value={vehicle.color} />
+            <VehicleDetail label="Passport status" value={vehicle.status} />
+            <VehicleDetail
+              label="Record created"
+              value={new Date(vehicle.createdAt).toLocaleDateString()}
+            />
+          </dl>
+          <p className="mt-5 text-xs leading-5 text-slate-500">
+            Registration number, engine number, and owner information are not included
+            in this public response.
+          </p>
+          <div className="mt-7 border-t border-slate-800 pt-5">
+            <h3 className="font-semibold text-white">Approved lifecycle events</h3>
+            {vehicle.events.length === 0 ? (
+              <p className="mt-3 text-sm text-slate-400">No approved events are available for public display.</p>
+            ) : (
+              <ol className="mt-3 space-y-3">
+                {vehicle.events.map((event, index) => (
+                  <li
+                    className="rounded-lg border border-slate-800 bg-slate-950/60 p-3"
+                    key={`${event.eventType}-${event.eventDate}-${index}`}
+                  >
+                    <p className="font-medium text-slate-100">
+                      {event.eventType.replaceAll('_', ' ')}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-400">
+                      {new Date(event.eventDate).toLocaleDateString()} · {eventStatusLabel(event.status)}
+                      {event.mileageKm !== null && ` · ${event.mileageKm.toLocaleString()} km`}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            )}
+            <p className="mt-3 text-xs leading-5 text-slate-500">
+              Evidence files and event descriptions remain private. An approved event is not blockchain-verified.
+            </p>
+          </div>
+        </section>
+      )}
       <p className="mt-5 max-w-3xl text-sm leading-6 text-slate-500">
         A blockchain anchor can help detect changes to a stored record. It does
         not independently prove that the original information was true.
@@ -369,6 +1391,26 @@ const eventTypeLabels: Record<ContributorEventType, string> = {
   MILEAGE: 'Mileage',
   INSPECTION: 'Inspection',
   OWNERSHIP_STATUS: 'Ownership status',
+}
+
+const eventStatusLabels: Record<EventStatus, string> = {
+  PENDING_REVIEW: 'Pending review',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+  ANCHOR_PENDING: 'Anchor pending',
+  ANCHORED: 'Anchored',
+  ANCHOR_FAILED: 'Anchor failed',
+  SUPERSEDED: 'Superseded',
+}
+
+function eventStatusLabel(status: EventStatus): string {
+  return eventStatusLabels[status]
+}
+
+function formatFileSize(sizeBytes: number): string {
+  if (sizeBytes < 1024) return `${sizeBytes} B`
+  if (sizeBytes < 1024 * 1024) return `${(sizeBytes / 1024).toFixed(1)} KB`
+  return `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 function applicationStatusLabel(status: ContributorApplication['applicationStatus']) {
