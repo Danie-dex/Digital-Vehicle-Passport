@@ -14,6 +14,7 @@ import { AppLayout } from './components/layout/AppLayout'
 import {
   AuditLogPage,
   ContributorManagementPage,
+  ContributorApplicationPage,
   DashboardPage,
   EventSubmissionPage,
   ReviewQueuePage,
@@ -361,6 +362,12 @@ function App() {
             <Route element={<VehiclesPage />} path="/vehicles" />
             <Route element={<VehicleRegistrationPage />} path="/vehicles/new" />
             <Route element={<VehiclePassportPage />} path="/vehicles/:vehicleId" />
+            <Route element={<RequireRoles roles={['OWNER', 'CONTRIBUTOR']} />}>
+              <Route
+                element={<ContributorApplicationPage />}
+                path="/contributor/apply"
+              />
+            </Route>
             <Route element={<RequireRoles roles={['CONTRIBUTOR', 'ADMIN']} />}>
               <Route element={<EventSubmissionPage />} path="/events/new" />
               <Route

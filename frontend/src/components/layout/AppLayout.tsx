@@ -38,6 +38,12 @@ const navigation: { label: string; links: NavigationLink[] }[] = [
     label: 'Records',
     links: [
       {
+        label: 'Contributor application',
+        to: '/contributor/apply',
+        icon: FilePlus2,
+        roles: ['OWNER', 'CONTRIBUTOR'],
+      },
+      {
         label: 'Submit an event',
         to: '/events/new',
         icon: FilePlus2,

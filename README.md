@@ -87,7 +87,23 @@ npm run auth:grant-admin -- admin@example.com
 Administrators can activate/deactivate accounts through
 `PATCH /api/auth/users/:userId/activation`; changes are recorded in the audit
 log. Workspace routes and navigation enforce the available user roles, but
-vehicle, contributor, and review data APIs remain future work.
+vehicle and event-review data APIs remain future work.
+
+## Contributor onboarding
+
+Authenticated owners submit an organization name and contributor type through
+`POST /api/contributors/applications`; `GET /api/contributors/me` returns their
+application status. Rejected applicants may resubmit. Administrators can list
+applications with `GET /api/contributors/applications` (optionally filtered by
+`status`) and review them with
+`PATCH /api/contributors/applications/:applicationId`. Approval requires at
+least one event category. Approval grants the `CONTRIBUTOR` role; suspension
+removes it while preserving the approved categories for possible reinstatement.
+Review and resubmission actions are written to `AuditLog`.
+
+The contributor workflow uses the existing Prisma schema and current database
+migration; it does not require a schema migration. Vehicle-event submission
+and review remain separate future work.
 
 Set `DATABASE_URL` in the repository-root `.env` or `backend/.env` to a
 PostgreSQL connection string before expecting the health endpoint to verify

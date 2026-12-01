@@ -8,14 +8,29 @@ import {
   Search,
   ShieldCheck,
   Users,
+  Building2,
+  RefreshCw,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { EmptyState } from '../components/shared/EmptyState'
 import { PageHeader } from '../components/shared/PageHeader'
 import { useAuth } from '../auth/useAuth'
 import { getApiErrorMessage } from '../services/api'
+import {
+  contributorEventTypes,
+  getContributorApplications,
+  getMyContributorApplication,
+  reviewContributorApplication,
+  submitContributorApplication,
+} from '../services/contributors'
+import type {
+  AdminContributorApplication,
+  ContributorApplication,
+  ContributorEventType,
+  ContributorType,
+} from '../services/contributors'
 
 const secondaryButtonClass =
   'inline-flex items-center justify-center gap-2 rounded-lg border border-slate-700 px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:border-cyan-300/70 hover:text-cyan-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300'
@@ -343,19 +358,421 @@ export function VerificationPage() {
   )
 }
 
+const contributorTypeLabels: Record<ContributorType, string> = {
+  SERVICE_CENTER: 'Service center',
+  INSPECTION_AGENCY: 'Inspection agency',
+  OTHER: 'Other organization',
+}
+
+const eventTypeLabels: Record<ContributorEventType, string> = {
+  MAINTENANCE: 'Maintenance',
+  MILEAGE: 'Mileage',
+  INSPECTION: 'Inspection',
+  OWNERSHIP_STATUS: 'Ownership status',
+}
+
+function applicationStatusLabel(status: ContributorApplication['applicationStatus']) {
+  const labels = {
+    PENDING: 'Pending review',
+    APPROVED: 'Approved',
+    REJECTED: 'Rejected',
+    SUSPENDED: 'Suspended',
+  } as const
+  return labels[status]
+}
+
+export function ContributorApplicationPage() {
+  const [application, setApplication] = useState<ContributorApplication | null>(null)
+  const [organizationName, setOrganizationName] = useState('')
+  const [contributorType, setContributorType] =
+    useState<ContributorType>('SERVICE_CENTER')
+  const [loading, setLoading] = useState(true)
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    void getMyContributorApplication()
+      .then((result) => {
+        if (active && result) {
+          setApplication(result)
+          setOrganizationName(result.organizationName)
+          setContributorType(result.contributorType)
+        }
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setError(getApiErrorMessage(loadError, 'Unable to load your application.'))
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError(null)
+    setNotice(null)
+    setSubmitting(true)
+    const isResubmission = application?.applicationStatus === 'REJECTED'
+    try {
+      const saved = await submitContributorApplication({
+        organizationName,
+        contributorType,
+      })
+      setApplication(saved)
+      setNotice(
+        isResubmission
+          ? 'Your application has been resubmitted for administrator review.'
+          : 'Your application has been submitted for administrator review.',
+      )
+    } catch (submitError) {
+      setError(
+        getApiErrorMessage(submitError, 'Unable to submit your application.'),
+      )
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  if (loading) {
+    return (
+      <>
+        <PageHeader
+          eyebrow="Contributor access"
+          title="Contributor application"
+          description="Review your contributor application status."
+        />
+        <p className="text-sm text-slate-400">Loading your application…</p>
+      </>
+    )
+  }
+
+  const canApply = !application || application.applicationStatus === 'REJECTED'
+
+  return (
+    <>
+      <PageHeader
+        eyebrow="Contributor access"
+        title="Contributor application"
+        description="Apply to submit selected vehicle lifecycle records on behalf of your organization."
+      />
+      {application && (
+        <section
+          aria-live="polite"
+          className="mb-6 max-w-3xl rounded-xl border border-slate-700 bg-slate-900/70 p-5"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Current status
+              </p>
+              <h2 className="mt-1 text-lg font-semibold text-white">
+                {applicationStatusLabel(application.applicationStatus)}
+              </h2>
+              <p className="mt-1 text-sm text-slate-300">
+                {application.organizationName} · {contributorTypeLabels[application.contributorType]}
+              </p>
+            </div>
+            {application.applicationStatus === 'APPROVED' && (
+              <ul className="flex flex-wrap gap-2" aria-label="Permitted event categories">
+                {application.eventPermissions.map((permission) => (
+                  <li
+                    className="rounded-full border border-emerald-300/20 bg-emerald-300/10 px-3 py-1 text-xs text-emerald-200"
+                    key={permission}
+                  >
+                    {eventTypeLabels[permission]}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+      )}
+
+      {canApply ? (
+        <section className="max-w-3xl rounded-2xl border border-slate-800 bg-slate-900/60 p-5 sm:p-8">
+          <div className="mb-6">
+            <h2 className="text-lg font-semibold text-white">
+              {application ? 'Resubmit application' : 'Organization details'}
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-slate-400">
+              Event submission access is granted only after an administrator approves
+              your application and assigns permitted categories.
+            </p>
+          </div>
+          <form className="space-y-5" onSubmit={handleSubmit}>
+            <div>
+              <label className="block text-sm font-medium text-slate-200" htmlFor="contributor-organization">
+                Organization name
+              </label>
+              <input
+                autoComplete="organization"
+                className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-cyan-300 focus:outline-none focus:ring-2 focus:ring-cyan-300/20"
+                id="contributor-organization"
+                maxLength={200}
+                minLength={2}
+                onChange={(event) => setOrganizationName(event.target.value)}
+                required
+                value={organizationName}
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-200" htmlFor="contributor-type">
+                Organization type
+              </label>
+              <select
+                className="mt-2 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-cyan-300 focus:outline-none focus:ring-2 focus:ring-cyan-300/20"
+                id="contributor-type"
+                onChange={(event) => setContributorType(event.target.value as ContributorType)}
+                value={contributorType}
+              >
+                {Object.entries(contributorTypeLabels).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </div>
+            {error && <p className="text-sm text-rose-200" role="alert">{error}</p>}
+            {notice && <p className="text-sm text-emerald-200" role="status">{notice}</p>}
+            <button
+              className={`${primaryButtonClass} disabled:cursor-wait disabled:opacity-60`}
+              disabled={submitting}
+              type="submit"
+            >
+              {submitting ? 'Submitting…' : application ? 'Resubmit application' : 'Submit application'}
+            </button>
+          </form>
+        </section>
+      ) : (
+        <p className="max-w-3xl rounded-lg border border-slate-700 bg-slate-900/60 p-4 text-sm text-slate-300">
+          {application?.applicationStatus === 'PENDING'
+            ? 'Your application is awaiting administrator review.'
+            : application?.applicationStatus === 'SUSPENDED'
+              ? 'Your contributor access is suspended. Contact an administrator for assistance.'
+              : 'Your contributor access is active for the approved event categories shown above.'}
+        </p>
+      )}
+    </>
+  )
+}
+
+function ContributorApplicationCard({
+  application,
+  onUpdated,
+}: {
+  application: AdminContributorApplication
+  onUpdated: (application: AdminContributorApplication) => void
+}) {
+  const [permissions, setPermissions] = useState<ContributorEventType[]>(
+    application.eventPermissions,
+  )
+  const [reviewNote, setReviewNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function review(status: 'APPROVED' | 'REJECTED' | 'SUSPENDED') {
+    setBusy(true)
+    setError(null)
+    try {
+      const updated = await reviewContributorApplication(application.id, {
+        status,
+        ...(status === 'APPROVED' ? { eventPermissions: permissions } : {}),
+        ...(reviewNote.trim() ? { reviewNote: reviewNote.trim() } : {}),
+      })
+      onUpdated(updated)
+    } catch (reviewError) {
+      setError(getApiErrorMessage(reviewError, 'Unable to update this application.'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function togglePermission(permission: ContributorEventType) {
+    setPermissions((current) =>
+      current.includes(permission)
+        ? current.filter((value) => value !== permission)
+        : [...current, permission],
+    )
+  }
+
+  return (
+    <article className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-white">{application.organizationName}</h2>
+          <p className="mt-1 text-sm text-slate-400">
+            {application.user.fullName} · {application.user.email}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            {contributorTypeLabels[application.contributorType]} · Applied{' '}
+            {new Date(application.createdAt).toLocaleDateString()}
+          </p>
+        </div>
+        <span className="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300">
+          {applicationStatusLabel(application.applicationStatus)}
+        </span>
+      </div>
+
+      {(application.applicationStatus === 'PENDING' ||
+        application.applicationStatus === 'APPROVED' ||
+        application.applicationStatus === 'SUSPENDED') && (
+        <div className="mt-5">
+          <p className="text-sm font-medium text-slate-200">Permitted event categories</p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {contributorEventTypes.map((permission) => (
+              <label className="flex items-center gap-2 text-sm text-slate-300" key={permission}>
+                <input
+                  checked={permissions.includes(permission)}
+                  className="accent-cyan-300"
+                  onChange={() => togglePermission(permission)}
+                  type="checkbox"
+                />
+                {eventTypeLabels[permission]}
+              </label>
+            ))}
+          </div>
+          <label className="mt-4 block text-sm font-medium text-slate-200" htmlFor={`review-note-${application.id}`}>
+            Review note (optional)
+          </label>
+          <textarea
+            className="mt-2 min-h-20 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-cyan-300 focus:outline-none"
+            id={`review-note-${application.id}`}
+            maxLength={500}
+            onChange={(event) => setReviewNote(event.target.value)}
+            value={reviewNote}
+          />
+        </div>
+      )}
+
+      {error && <p className="mt-3 text-sm text-rose-200" role="alert">{error}</p>}
+      <div className="mt-5 flex flex-wrap gap-2">
+        {(application.applicationStatus === 'PENDING' ||
+          application.applicationStatus === 'APPROVED' ||
+          application.applicationStatus === 'SUSPENDED') && (
+          <button
+            className={primaryButtonClass}
+            disabled={busy || permissions.length === 0}
+            onClick={() => void review('APPROVED')}
+            type="button"
+          >
+            {application.applicationStatus === 'APPROVED'
+              ? 'Save permissions'
+              : application.applicationStatus === 'SUSPENDED'
+                ? 'Reinstate contributor'
+                : 'Approve application'}
+          </button>
+        )}
+        {application.applicationStatus === 'PENDING' && (
+          <button
+            className={secondaryButtonClass}
+            disabled={busy}
+            onClick={() => void review('REJECTED')}
+            type="button"
+          >
+            Reject
+          </button>
+        )}
+        {application.applicationStatus === 'APPROVED' && (
+          <button
+            className={secondaryButtonClass}
+            disabled={busy}
+            onClick={() => void review('SUSPENDED')}
+            type="button"
+          >
+            Suspend access
+          </button>
+        )}
+        {busy && <span className="self-center text-sm text-slate-400">Saving…</span>}
+      </div>
+    </article>
+  )
+}
+
 export function ContributorManagementPage() {
+  const [applications, setApplications] = useState<AdminContributorApplication[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    void getContributorApplications()
+      .then((result) => {
+        if (active) setApplications(result)
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setError(getApiErrorMessage(loadError, 'Unable to load applications.'))
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  function updateApplication(updated: AdminContributorApplication) {
+    setApplications((current) =>
+      current.map((application) =>
+        application.id === updated.id ? updated : application,
+      ),
+    )
+  }
+
   return (
     <>
       <PageHeader
         eyebrow="Administrator workspace"
         title="Contributor applications"
-        description="Authorized administrators will review applications and assign permitted event categories."
+        description="Review organizations, assign event permissions, and suspend or reinstate contributor access."
+        actions={
+          <button
+            aria-label="Refresh applications"
+            className={secondaryButtonClass}
+            onClick={() => {
+              setLoading(true)
+              setError(null)
+              void getContributorApplications()
+                .then(setApplications)
+                .catch((loadError: unknown) =>
+                  setError(getApiErrorMessage(loadError, 'Unable to load applications.')),
+                )
+                .finally(() => setLoading(false))
+            }}
+            type="button"
+          >
+            <RefreshCw aria-hidden="true" size={16} />
+            Refresh
+          </button>
+        }
       />
-      <EmptyState
-        description="Contributor applications and approval actions are not connected yet."
-        icon={<Users aria-hidden="true" size={22} />}
-        title="No contributor data loaded"
-      />
+      {error && <p className="mb-4 text-sm text-rose-200" role="alert">{error}</p>}
+      {loading ? (
+        <p className="text-sm text-slate-400">Loading contributor applications…</p>
+      ) : applications.length === 0 ? (
+        <EmptyState
+          description="No contributor applications have been submitted."
+          icon={<Building2 aria-hidden="true" size={22} />}
+          title="No applications"
+        />
+      ) : (
+        <div className="space-y-4">
+          {applications.map((application) => (
+            <ContributorApplicationCard
+              application={application}
+              key={application.id}
+              onUpdated={updateApplication}
+            />
+          ))}
+        </div>
+      )}
     </>
   )
 }

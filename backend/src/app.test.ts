@@ -10,6 +10,7 @@ import { prisma } from './config/database.ts'
 import { errorHandler } from './middleware/error-handler.ts'
 import { createApiRateLimiter } from './middleware/rate-limit.ts'
 import { validateRequest } from './middleware/validate-request.ts'
+import { createSessionToken } from './auth/session-token.ts'
 
 const server = app.listen(0, '127.0.0.1')
 await once(server, 'listening')
@@ -272,6 +273,345 @@ test(
       await prisma.user.deleteMany({
         where: { email: { in: [email, targetEmail] } },
       })
+    }
+  },
+)
+
+test(
+  'contributor applications enforce review transitions, permissions, and audit history',
+  { skip: !prisma && 'DATABASE_URL is not configured' },
+  async () => {
+    if (!prisma) {
+      return
+    }
+
+    const suffix = randomUUID()
+    const adminEmail = `contributor-admin-${suffix}@example.invalid`
+    const applicantEmail = `contributor-applicant-${suffix}@example.invalid`
+    const rejectedEmail = `contributor-rejected-${suffix}@example.invalid`
+    const applicationIds: string[] = []
+    let userIds: string[] = []
+
+    try {
+      const [adminRole, ownerRole] = await Promise.all([
+        prisma.role.findUnique({ where: { name: 'ADMIN' }, select: { id: true } }),
+        prisma.role.findUnique({ where: { name: 'OWNER' }, select: { id: true } }),
+      ])
+      assert.ok(adminRole, 'System roles must be seeded before testing contributor review.')
+      assert.ok(ownerRole, 'System roles must be seeded before testing contributor review.')
+
+      const [admin, applicant, rejectedApplicant] = await Promise.all([
+        prisma.user.create({
+          data: {
+            fullName: 'Contributor Test Admin',
+            email: adminEmail,
+            passwordHash: await bcrypt.hash('test-password-unused', 4),
+            userRoles: { create: { roleId: adminRole.id } },
+          },
+          select: { id: true },
+        }),
+        prisma.user.create({
+          data: {
+            fullName: 'Contributor Test Applicant',
+            email: applicantEmail,
+            passwordHash: await bcrypt.hash('test-password-unused', 4),
+            userRoles: { create: { roleId: ownerRole.id } },
+          },
+          select: { id: true },
+        }),
+        prisma.user.create({
+          data: {
+            fullName: 'Rejected Contributor Applicant',
+            email: rejectedEmail,
+            passwordHash: await bcrypt.hash('test-password-unused', 4),
+            userRoles: { create: { roleId: ownerRole.id } },
+          },
+          select: { id: true },
+        }),
+      ])
+      userIds = [admin.id, applicant.id, rejectedApplicant.id]
+
+      const [adminToken, applicantToken, rejectedToken] = await Promise.all([
+        createSessionToken(admin.id),
+        createSessionToken(applicant.id),
+        createSessionToken(rejectedApplicant.id),
+      ])
+      const adminCookie = `dvp_session=${adminToken}`
+      const applicantCookie = `dvp_session=${applicantToken}`
+      const rejectedCookie = `dvp_session=${rejectedToken}`
+
+      const forbiddenList = await fetch(`${apiUrl}/contributors/applications`, {
+        headers: { Cookie: applicantCookie },
+      })
+      assert.equal(forbiddenList.status, 403)
+
+      const applicationResponse = await fetch(`${apiUrl}/contributors/applications`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          Cookie: applicantCookie,
+          Origin: 'http://localhost:5173',
+        },
+        body: JSON.stringify({
+          organizationName: 'Northstar Service Center',
+          contributorType: 'SERVICE_CENTER',
+        }),
+      })
+      const applicationBody = await applicationResponse.json()
+      assert.equal(applicationResponse.status, 201)
+      assert.equal(applicationBody.data.application.applicationStatus, 'PENDING')
+      assert.deepEqual(applicationBody.data.application.eventPermissions, [])
+      const applicationId = applicationBody.data.application.id as string
+      applicationIds.push(applicationId)
+
+      const currentApplication = await fetch(`${apiUrl}/contributors/me`, {
+        headers: { Cookie: applicantCookie },
+      })
+      assert.equal(
+        (await currentApplication.json()).data.application.id,
+        applicationId,
+      )
+
+      const duplicateApplication = await fetch(
+        `${apiUrl}/contributors/applications`,
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            Cookie: applicantCookie,
+            Origin: 'http://localhost:5173',
+          },
+          body: JSON.stringify({
+            organizationName: 'Northstar Service Center',
+            contributorType: 'SERVICE_CENTER',
+          }),
+        },
+      )
+      assert.equal(duplicateApplication.status, 409)
+
+      const adminApplicationResponse = await fetch(
+        `${apiUrl}/contributors/applications`,
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            Cookie: adminCookie,
+            Origin: 'http://localhost:5173',
+          },
+          body: JSON.stringify({
+            organizationName: 'Admin Applicant Organization',
+            contributorType: 'OTHER',
+          }),
+        },
+      )
+      const adminApplication = (await adminApplicationResponse.json()).data.application
+      applicationIds.push(adminApplication.id)
+
+      const selfReview = await fetch(
+        `${apiUrl}/contributors/applications/${adminApplication.id}`,
+        {
+          method: 'PATCH',
+          headers: {
+            'content-type': 'application/json',
+            Cookie: adminCookie,
+            Origin: 'http://localhost:5173',
+          },
+          body: JSON.stringify({
+            status: 'REJECTED',
+            reviewNote: 'Self-review should not be allowed.',
+          }),
+        },
+      )
+      assert.equal(selfReview.status, 409)
+      assert.equal(
+        (await prisma.contributorProfile.findUnique({
+          where: { id: adminApplication.id },
+          select: { applicationStatus: true },
+        }))?.applicationStatus,
+        'PENDING',
+      )
+
+      const adminList = await fetch(
+        `${apiUrl}/contributors/applications?status=PENDING`,
+        { headers: { Cookie: adminCookie } },
+      )
+      assert.equal(adminList.status, 200)
+      assert.ok(
+        (await adminList.json()).data.applications.some(
+          (entry: { id: string }) => entry.id === applicationId,
+        ),
+      )
+
+      const missingPermissions = await fetch(
+        `${apiUrl}/contributors/applications/${applicationId}`,
+        {
+          method: 'PATCH',
+          headers: {
+            'content-type': 'application/json',
+            Cookie: adminCookie,
+            Origin: 'http://localhost:5173',
+          },
+          body: JSON.stringify({ status: 'APPROVED' }),
+        },
+      )
+      assert.equal(missingPermissions.status, 400)
+
+      const approve = await fetch(
+        `${apiUrl}/contributors/applications/${applicationId}`,
+        {
+          method: 'PATCH',
+          headers: {
+            'content-type': 'application/json',
+            Cookie: adminCookie,
+            Origin: 'http://localhost:5173',
+          },
+          body: JSON.stringify({
+            status: 'APPROVED',
+            eventPermissions: ['MAINTENANCE', 'INSPECTION'],
+            reviewNote: 'Credentials checked.',
+          }),
+        },
+      )
+      const approved = (await approve.json()).data.application
+      assert.equal(approve.status, 200)
+      assert.equal(approved.applicationStatus, 'APPROVED')
+      assert.deepEqual(approved.eventPermissions, ['MAINTENANCE', 'INSPECTION'])
+      assert.equal(approved.user.id, applicant.id)
+      const approvalRecord = await prisma.contributorProfile.findUnique({
+        where: { id: applicationId },
+        select: { approvedById: true, approvedAt: true },
+      })
+      assert.equal(approvalRecord?.approvedById, admin.id)
+      assert.ok(approvalRecord?.approvedAt instanceof Date)
+
+      const applicantRoles = await prisma.userRole.findMany({
+        where: { userId: applicant.id },
+        select: { role: { select: { name: true } } },
+      })
+      assert.ok(applicantRoles.some(({ role }) => role.name === 'CONTRIBUTOR'))
+
+      const suspend = await fetch(
+        `${apiUrl}/contributors/applications/${applicationId}`,
+        {
+          method: 'PATCH',
+          headers: {
+            'content-type': 'application/json',
+            Cookie: adminCookie,
+            Origin: 'http://localhost:5173',
+          },
+          body: JSON.stringify({ status: 'SUSPENDED', reviewNote: 'Under review.' }),
+        },
+      )
+      const suspendedApplication = (await suspend.json()).data.application
+      assert.equal(suspendedApplication.applicationStatus, 'SUSPENDED')
+      assert.deepEqual(
+        suspendedApplication.eventPermissions,
+        ['MAINTENANCE', 'INSPECTION'],
+      )
+      const suspendedRole = await prisma.userRole.findFirst({
+        where: { userId: applicant.id, role: { name: 'CONTRIBUTOR' } },
+      })
+      assert.equal(suspendedRole, null)
+
+      const reinstate = await fetch(
+        `${apiUrl}/contributors/applications/${applicationId}`,
+        {
+          method: 'PATCH',
+          headers: {
+            'content-type': 'application/json',
+            Cookie: adminCookie,
+            Origin: 'http://localhost:5173',
+          },
+          body: JSON.stringify({ status: 'APPROVED' }),
+        },
+      )
+      const reinstated = (await reinstate.json()).data.application
+      assert.equal(reinstate.status, 200)
+      assert.equal(reinstated.applicationStatus, 'APPROVED')
+      assert.deepEqual(reinstated.eventPermissions, ['MAINTENANCE', 'INSPECTION'])
+      assert.ok(
+        await prisma.userRole.findFirst({
+          where: { userId: applicant.id, role: { name: 'CONTRIBUTOR' } },
+        }),
+      )
+
+      const rejectedResponse = await fetch(`${apiUrl}/contributors/applications`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          Cookie: rejectedCookie,
+          Origin: 'http://localhost:5173',
+        },
+        body: JSON.stringify({
+          organizationName: 'Retry Service Center',
+          contributorType: 'SERVICE_CENTER',
+        }),
+      })
+      const rejectedApplication = (await rejectedResponse.json()).data.application
+      applicationIds.push(rejectedApplication.id)
+
+      const reject = await fetch(
+        `${apiUrl}/contributors/applications/${rejectedApplication.id}`,
+        {
+          method: 'PATCH',
+          headers: {
+            'content-type': 'application/json',
+            Cookie: adminCookie,
+            Origin: 'http://localhost:5173',
+          },
+          body: JSON.stringify({ status: 'REJECTED' }),
+        },
+      )
+      assert.equal((await reject.json()).data.application.applicationStatus, 'REJECTED')
+
+      const resubmit = await fetch(`${apiUrl}/contributors/applications`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          Cookie: rejectedCookie,
+          Origin: 'http://localhost:5173',
+        },
+        body: JSON.stringify({
+          organizationName: 'Retry Service Center Updated',
+          contributorType: 'SERVICE_CENTER',
+        }),
+      })
+      assert.equal(resubmit.status, 200)
+      assert.equal(
+        (await resubmit.json()).data.application.applicationStatus,
+        'PENDING',
+      )
+
+      const auditActions = await prisma.auditLog.findMany({
+        where: {
+          entityType: 'CONTRIBUTOR_APPLICATION',
+          entityId: applicationId,
+        },
+        orderBy: { createdAt: 'asc' },
+        select: { action: true, actorUserId: true },
+      })
+      assert.deepEqual(
+        auditActions.map(({ action }) => action),
+        [
+          'CONTRIBUTOR_APPLICATION_SUBMITTED',
+          'CONTRIBUTOR_APPROVED',
+          'CONTRIBUTOR_SUSPENDED',
+          'CONTRIBUTOR_APPROVED',
+        ],
+      )
+      assert.ok(auditActions.slice(1).every(({ actorUserId }) => actorUserId === admin.id))
+    } finally {
+      if (applicationIds.length > 0) {
+        await prisma.auditLog.deleteMany({
+          where: {
+            entityType: 'CONTRIBUTOR_APPLICATION',
+            entityId: { in: applicationIds },
+          },
+        })
+      }
+      if (userIds.length > 0) {
+        await prisma.user.deleteMany({ where: { id: { in: userIds } } })
+      }
     }
   },
 )

@@ -6,6 +6,7 @@ import { env } from './config/env.ts'
 import { errorHandler, notFoundHandler } from './middleware/error-handler.ts'
 import { createApiRateLimiter } from './middleware/rate-limit.ts'
 import authRouter from './routes/auth.routes.ts'
+import contributorsRouter from './routes/contributors.routes.ts'
 import healthRouter from './routes/health.routes.ts'
 
 const app = express()
@@ -19,6 +20,7 @@ app.use(morgan(':method :path :status :response-time ms'))
 app.use('/api', createApiRateLimiter())
 app.use('/api', healthRouter)
 app.use('/api/auth', authRouter)
+app.use('/api/contributors', contributorsRouter)
 
 app.use('/api', notFoundHandler)
 app.use(errorHandler)
