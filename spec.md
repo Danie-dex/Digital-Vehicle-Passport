@@ -38,7 +38,7 @@ Rules:
 - REVIEWER: approve/reject events.
 - ADMIN: manage users, contributors, vehicles, settings and audit logs.
 
-Default deny. Enforce access on backend. Owners see only linked vehicles except public fields. Contributors cannot approve their own submissions. Public lookup is rate-limited and returns a privacy-filtered DTO.
+Default deny. Enforce access on backend. Owners see only linked vehicles except public fields. Contributors cannot approve their own submissions. Event submissions require evidence stored in a private bucket. Public lookup is rate-limited and returns a privacy-filtered DTO with approved event summaries only.
 
 ## 5. Modules and behavior
 ### Authentication
@@ -62,7 +62,7 @@ Approved/anchored events must not be silently edited. Corrections create a super
 ### Review statuses
 DRAFT, PENDING_REVIEW, APPROVED, REJECTED, ANCHOR_PENDING, ANCHORED, ANCHOR_FAILED, SUPERSEDED.
 
-Flow: PENDING_REVIEW → APPROVED → ANCHOR_PENDING → ANCHORED, or PENDING_REVIEW → REJECTED. An approved database record is not blockchain-verified until anchoring is confirmed and hash comparison succeeds.
+Flow: PENDING_REVIEW → APPROVED → (future) ANCHOR_PENDING → ANCHORED, or PENDING_REVIEW → REJECTED. An approved database record is not blockchain-verified until anchoring is confirmed and hash comparison succeeds.
 
 ### Mileage anomaly
 Compare new accepted reading with prior accepted reading for the vehicle. Lower value creates an anomaly for human review, not automatic fraud determination. Handle out-of-order dates by checking neighboring readings or requiring manual review.
@@ -86,22 +86,11 @@ VIN lookup; QR resolves to a public route with opaque passport token. Return onl
 Relations: User↔Role through UserRole; User→ContributorProfile; Vehicle→VehicleEvent; Vehicle↔User through VehicleOwner; VehicleEvent→EvidenceFile; VehicleEvent→BlockchainAnchor; VehicleEvent→EventAnomaly; User→AuditLog.
 
 ## 7. Canonical hashing
-Define a deterministic canonical event payload. Candidate fields: schemaVersion, eventId, privacy-safe vehicle reference, eventType, eventDate UTC, mileageKm, normalized description, stable contributor reference, submittedAt UTC and evidence checksums.
+Schema version 1 includes `schemaVersion`, `eventId`, SHA-256-derived opaque vehicle and contributor references, `eventType`, UTC `eventDate` and `submittedAt`, NFC/line-ending-normalized `description` and `locationText`, `mileageKm`, `supersedesEventId`, and sorted evidence SHA-256 checksums. Object keys are serialized in deterministic code-unit order and the UTF-8 JSON bytes are SHA-256 hashed.
 
-Exclude passwords, tokens, personal phone/email unless justified, private storage URLs, mutable review UI fields and chain transaction fields.
+Passwords, tokens, personal phone/email, private storage URLs, mutable review fields and chain transaction fields are excluded. The backend freezes the schema version and hash when an event is approved. A correction creates a new event and hash; an anchored event payload is never overwritten.
 
-Procedure:
-1. Validate and approve event.
-2. Freeze the payload version.
-3. Normalize strings, numbers and UTC timestamps.
-4. Serialize using a documented canonical JSON method (e.g. RFC 8785 if adopted).
-5. SHA-256 hash UTF-8 bytes.
-6. Store payload version and hash off-chain.
-7. Submit hash to contract.
-8. Persist chain ID, contract address, tx hash, block number and confirmation status.
-9. Recompute and compare during verification.
-
-A correction creates a new version/event and hash; never overwrite the original anchored payload.
+Before anchoring and during verification, the backend recomputes the payload hash from stored event fields and evidence checksums. Public VIN/passport responses expose only an integrity status (`MATCH`, `MISMATCH`, `NOT_ANCHORED`, or `UNAVAILABLE`), not event IDs, payloads, hashes, evidence, or descriptions.
 
 ## 8. Smart contract requirements
 - Accept record reference and bytes32 hash from authorized backend signer.
@@ -109,7 +98,8 @@ A correction creates a new version/event and hash; never overwrite the original 
 - Provide a read method or event-based verification.
 - Restrict anchoring to authorized account(s).
 - Store no personal information or detailed vehicle data.
-- Support versioned references/corrections.
+- Make same-hash retries idempotent and reject a different hash for an existing reference.
+- Support corrections through distinct event IDs.
 
 Illustrative interface:
 ```solidity
@@ -124,7 +114,7 @@ interface IVehiclePassportRegistry {
     function getRecordHash(bytes32 recordId) external view returns (bytes32);
 }
 ```
-This is an interface sketch, not a deployed contract. Add access control and tests. Never commit private keys or seed phrases.
+The implemented contract source is `blockchain/contracts/VehiclePassportRegistry.sol`. It uses access control and idempotent same-hash writes. Never commit private keys or seed phrases.
 
 ## 9. REST API
 Base path: `/api`
@@ -145,19 +135,22 @@ Base path: `/api`
 | GET/PATCH | `/vehicles/:id` | Read/update allowed details |
 | GET | `/verify/vin/:vin` | Public-filtered VIN lookup |
 | GET | `/verify/passport/:token` | QR lookup |
-| POST | `/vehicles/:vehicleId/events` | Submit event |
-| GET | `/vehicles/:vehicleId/events` | List events |
-| GET | `/events/:id` | Event detail |
-| PATCH | `/events/:id` | Edit allowed draft/pending event |
-| PATCH | `/events/:id/review` | Approve/reject |
-| POST | `/events/:id/anchor` | Anchor/retry approved event |
-| GET | `/events/:id/verify` | Verify integrity |
+| POST | `/vehicles/:vehicleId/events` | Submit owner-linked event with evidence |
+| POST | `/events` | Submit by VIN as an authorized contributor |
+| GET | `/vehicles/:vehicleId/events` | List events visible to the owner, submitter, reviewer, or admin |
+| GET | `/events/mine` | List own submissions |
+| GET | `/events/review` | List pending submissions for reviewers/admins |
+| PATCH | `/events/:eventId/review` | Approve/reject; rejection requires a reason |
+| GET | `/events/:eventId/evidence/:evidenceId/download` | Authorized short-lived signed download |
+| GET | `/events/anomalies` | List open mileage alerts |
+| PATCH | `/events/anomalies/:anomalyId` | Resolve/dismiss a mileage alert |
+| POST | `/events/:eventId/anchor` | Submit/retry an approved event hash (reviewer/admin) |
 | GET | `/admin/dashboard` | Admin summary |
 | GET | `/admin/users` | User management |
 | PATCH | `/admin/users/:id/status` | Activate/deactivate |
 | GET | `/admin/audit-logs` | Audit search |
 
-Use JSON, validation, pagination and correct HTTP status codes. Never return passwordHash or secrets. Error envelope:
+Use JSON for ordinary requests and multipart form data for event evidence. Validate requests, paginate list endpoints, and return correct HTTP status codes. Never return passwordHash or secrets. Error envelope:
 ```json
 {
   "success": false,
@@ -178,7 +171,8 @@ Use JSON, validation, pagination and correct HTTP status codes. Never return pas
 | `/vehicles` | Owner/admin |
 | `/vehicles/new` | Owner/admin |
 | `/vehicles/:id` | Authorized |
-| `/vehicles/:id/events/new` | Authorized contributor/owner |
+| `/events/new` | Owner, approved contributor, or admin |
+| `/vehicles/:id/events/new` | Owner/admin |
 | `/review/events` | Reviewer/admin |
 | `/verify`, `/verify/:token` | Public |
 | `/admin/users`, `/admin/contributors`, `/admin/audit` | Admin |
@@ -225,7 +219,7 @@ Frontend `.env`:
 ```env
 VITE_API_URL=http://localhost:5000/api
 ```
-Only populate variables when the related module is implemented. `VITE_` variables are exposed to browser users and must never contain secrets.
+`RPC_URL`, `CHAIN_ID`, `CONTRACT_ADDRESS`, and `BLOCKCHAIN_SIGNER_PRIVATE_KEY` must be set together to enable anchoring. Keep them server-side; `VITE_` variables are exposed to browser users and must never contain secrets.
 
 ## 15. Deployment
 Frontend: static hosting such as Vercel/Netlify. Backend: Node-compatible hosting. Database: managed PostgreSQL. Files: private object storage. Blockchain: EVM test network. Configure HTTPS, CORS, secrets and migrations. Production requires a separate security, privacy and governance review.

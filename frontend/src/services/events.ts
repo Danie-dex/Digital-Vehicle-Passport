@@ -18,6 +18,19 @@ export type EventEvidence = {
   checksum: string
 }
 
+export type EventAnchor = {
+  id: string
+  attempt: number
+  chainId: string
+  contractAddress: string
+  transactionHash: string | null
+  blockNumber: string | null
+  recordHash: string
+  status: 'PENDING' | 'SUBMITTED' | 'CONFIRMED' | 'FAILED'
+  submittedAt: string
+  confirmedAt: string | null
+}
+
 export type VehicleEvent = {
   id: string
   vehicleId: string
@@ -30,6 +43,8 @@ export type VehicleEvent = {
   status: EventStatus
   rejectionReason: string | null
   supersedesEventId: string | null
+  canonicalHash: string | null
+  canonicalSchemaVersion: number | null
   reviewedAt: string | null
   vehicle: {
     id: string
@@ -48,12 +63,15 @@ export type VehicleEvent = {
     severity: 'LOW' | 'MEDIUM' | 'HIGH'
     status: 'OPEN' | 'UNDER_REVIEW'
   }[]
+  blockchainAnchors: EventAnchor[]
 }
 
 export type PublicVehicleEvent = Pick<
   VehicleEvent,
   'eventType' | 'eventDate' | 'mileageKm' | 'status'
->
+> & {
+  integrityStatus: 'MATCH' | 'MISMATCH' | 'NOT_ANCHORED' | 'UNAVAILABLE'
+}
 
 export type MileageAnomaly = {
   id: string
@@ -135,6 +153,14 @@ export async function getReviewQueue(): Promise<VehicleEvent[]> {
   return response.data.data.events
 }
 
+export async function getAnchorQueue(): Promise<VehicleEvent[]> {
+  const response = await apiClient.get<{
+    success: true
+    data: { events: VehicleEvent[] }
+  }>('/events/anchor')
+  return response.data.data.events
+}
+
 export async function reviewVehicleEvent(
   eventId: string,
   input: { status: 'APPROVED' | 'REJECTED'; rejectionReason?: string },
@@ -144,6 +170,14 @@ export async function reviewVehicleEvent(
     data: { event: VehicleEvent; mileageAnomaly: boolean }
   }>(`/events/${encodeURIComponent(eventId)}/review`, input)
   return response.data.data
+}
+
+export async function anchorVehicleEvent(eventId: string): Promise<VehicleEvent> {
+  const response = await apiClient.post<{
+    success: true
+    data: { event: VehicleEvent }
+  }>(`/events/${encodeURIComponent(eventId)}/anchor`)
+  return response.data.data.event
 }
 
 export async function getMileageAnomalies(): Promise<MileageAnomaly[]> {

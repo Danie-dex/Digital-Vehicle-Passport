@@ -26,11 +26,12 @@ credentials remain server-side.
 
 The UI includes `/login`, `/register`, `/dashboard`,
 `/vehicles`, `/vehicles/new`, `/vehicles/:id`, `/events/new`,
-`/review/events`, `/verify`, `/admin/contributors`, `/admin/users`, and
+`/vehicles/:id/events/new`, `/review/events`, `/verify`,
+`/admin/contributors`, `/admin/users`, and
 `/admin/audit`. Authentication, contributor applications, vehicle
-registration, private passport details, and public VIN/QR lookup are connected.
-Event submission, lifecycle review, and audit-log screens remain previews;
-they show explicit empty states rather than fabricated records.
+registration, private passport details, lifecycle submission and review, private
+evidence handling, and public VIN/QR lookup are connected. Audit-log screens
+remain previews.
 
 ## Run the backend
 
@@ -87,8 +88,8 @@ npm run auth:grant-admin -- admin@example.com
 
 Administrators can activate/deactivate accounts through
 `PATCH /api/auth/users/:userId/activation`; changes are recorded in the audit
-log. Workspace routes and navigation enforce the available user roles, but
-vehicle and event-review data APIs remain future work.
+log. Workspace routes and navigation enforce the available user roles.
+Administrative audit-log search remains future work.
 
 ## Contributor onboarding
 
@@ -103,8 +104,7 @@ removes it while preserving the approved categories for possible reinstatement.
 Review and resubmission actions are written to `AuditLog`.
 
 The contributor workflow uses the existing Prisma schema and current database
-migration; it does not require a schema migration. Vehicle-event submission
-and review remain separate future work.
+migration; it does not require a schema migration.
 
 ## Vehicle passports
 
@@ -124,10 +124,104 @@ constraint enforces duplicate prevention.
 Public lookup endpoints are `GET /api/verify/vin/:vin` and
 `GET /api/verify/passport/:token`; the token is an opaque UUID used by the
 shareable QR link. Public responses include only VIN, make, model, model year,
-body type, color, status, and record creation date. Internal IDs, the lookup
-token, owner relationships, registration number, and engine number are
-excluded. Public verification is rate-limited to 30 requests per 15 minutes.
-No vehicle-event history is included until event review is implemented.
+body type, color, status, record creation date, and a summary of approved
+events (type, date, mileage, and status). Event descriptions, evidence, internal
+IDs, the lookup token, owner relationships, registration number, and engine
+number are excluded. Public verification is rate-limited to 30 requests per
+15 minutes.
+
+## Lifecycle events and review
+
+Owners can submit records for linked vehicles. Approved contributors can submit
+only event categories granted to their profile. Submissions require at least
+one PDF, JPEG, or PNG evidence file; the API accepts up to five files per event
+and enforces the configured storage file-size limit (10 MB by default, capped
+at 10 MB per file by the API).
+File signatures are checked, SHA-256 checksums and private object metadata are
+stored, and files are never exposed in public passport responses.
+
+`POST /api/vehicles/:vehicleId/events` accepts event JSON in the multipart
+`event` field and one or more `evidence` files. Contributors who do not have
+private vehicle access can use `POST /api/events` with the vehicle VIN in the
+event JSON. `GET /api/vehicles/:vehicleId/events` and `GET /api/events/mine`
+show authorized history. Reviewers use `GET /api/events/review` and
+`PATCH /api/events/:eventId/review`; rejection requires a reason, reviewers
+cannot approve their own submissions, and all decisions are audited.
+
+Evidence downloads require an authenticated owner, event submitter, reviewer,
+or administrator. The API redirects to an authorized Supabase signed URL that
+expires after 60 seconds. A correction is submitted as a new event referencing
+`supersedesEventId`; the original stays intact until the correction is approved.
+Approval freezes a versioned canonical event payload and its SHA-256 hash, but
+does not claim blockchain verification.
+
+Accepted mileage readings are compared with neighboring readings by event
+date. A lower prior/future inconsistency creates a medium-severity alert for
+human review; it is not an automatic fraud determination. Reviewers can inspect
+open alerts at `GET /api/events/anomalies` and resolve or dismiss them with
+`PATCH /api/events/anomalies/:anomalyId`.
+
+The workflow uses the existing event/evidence schema and does not require a
+database migration.
+
+## Event hashing and blockchain anchors
+
+On approval, the API hashes a version-1 canonical payload containing immutable
+event fields, hashed vehicle/contributor references, and sorted evidence
+checksums. Text is normalized to NFC with consistent line endings; object keys
+are serialized in deterministic order before SHA-256. Review metadata, personal
+contact details, private storage URLs, and transaction fields are excluded.
+Corrections are separate events with separate hashes.
+
+The Solidity registry is in
+[`blockchain/contracts/VehiclePassportRegistry.sol`](./blockchain/contracts/VehiclePassportRegistry.sol).
+It records one hash per opaque event reference, restricts writes to authorized
+anchors, emits an event, and permits idempotent retries only when the hash is
+unchanged. The backend derives the opaque reference as keccak256 of the UTF-8
+event UUID. A changed hash for an existing reference is rejected by the
+contract.
+
+To enable anchoring, deploy the contract to an EVM test network, authorize the
+backend signer in the deployed contract, then set all four values in
+`backend/.env`:
+
+```env
+RPC_URL=
+CHAIN_ID=
+CONTRACT_ADDRESS=
+BLOCKCHAIN_SIGNER_PRIVATE_KEY=
+```
+
+The private key must remain server-side and must never use a wallet holding
+production assets. The configured chain ID is checked before writes and reads.
+`POST /api/events/:eventId/anchor` is available to reviewers and administrators
+for approved events and failed-anchor retries. The API waits for one block
+confirmation, checks the on-chain hash, and persists the transaction metadata.
+Public VIN/passport lookup reports `MATCH`, `MISMATCH`, `NOT_ANCHORED`, or
+`UNAVAILABLE`; public responses still omit event IDs, hashes, evidence, and
+descriptions. Do not treat a matching anchor as proof that the submitted facts
+are true.
+
+Anchoring remains disabled until a contract is deployed and all four settings
+are supplied. No live EVM transaction has been sent as part of this phase.
+
+The contract package is independent of the Node API package:
+
+```powershell
+cd blockchain
+npm install
+npm test
+npm run deploy:testnet
+```
+
+`npm test` compiles with Solidity 0.8.24 and runs access-control, idempotent
+retry, and conflicting-hash contract tests. `npm run deploy:testnet` uses
+`RPC_URL` and `BLOCKCHAIN_SIGNER_PRIVATE_KEY` from the shell environment and
+prints the deployment address and chain ID. Before it can write, set
+`BLOCKCHAIN_NETWORK=sepolia` or change the Hardhat network configuration. The
+deployer becomes the contract owner and the initial authorized anchor. If a
+separate backend signer is used, call `setAuthorizedAnchor(backendAddress,
+true)` from the contract owner after deployment.
 
 Set `DATABASE_URL` in the repository-root `.env` or `backend/.env` to a
 PostgreSQL connection string before expecting the health endpoint to verify
@@ -141,6 +235,10 @@ PostgreSQL connection strings.
 the initial schema, `npm run db:seed` creates the system roles, and
 `npm run build` type-checks and builds the backend. The schema seed does not
 create a default administrator account.
+
+The backend integration suite uses the configured database and, when Storage
+is configured, uploads and removes temporary evidence objects. Run it against
+a development/test database and bucket, not production.
 
 ## Private evidence storage
 
@@ -159,9 +257,9 @@ npm run storage:check
 
 The storage check uploads a temporary PDF, downloads it through a short-lived
 signed URL, verifies its contents, then removes only that temporary object.
-Evidence uploads and signed URLs are available through the server-side storage
-service. No user-facing evidence routes are exposed until event ownership and
-authorization rules are implemented.
+Lifecycle submissions upload evidence through the server-side API to this
+private bucket. The API does not expose storage object keys or long-lived
+public links.
 
 ## Project documents
 

@@ -21,7 +21,9 @@ import { PageHeader } from '../components/shared/PageHeader'
 import { useAuth } from '../auth/useAuth'
 import { getApiErrorMessage } from '../services/api'
 import {
+  anchorVehicleEvent,
   getEvidenceDownloadUrl,
+  getAnchorQueue,
   getMileageAnomalies,
   getMyEvents,
   getReviewQueue,
@@ -481,6 +483,7 @@ export function VehicleRegistrationPage() {
 
 export function VehiclePassportPage() {
   const { vehicleId } = useParams()
+  const { user } = useAuth()
   const [vehicle, setVehicle] = useState<Vehicle | null>(null)
   const [events, setEvents] = useState<VehicleEvent[]>([])
   const [eventsLoading, setEventsLoading] = useState(true)
@@ -488,6 +491,7 @@ export function VehiclePassportPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [copyMessage, setCopyMessage] = useState<string | null>(null)
+  const [anchoringId, setAnchoringId] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
@@ -536,6 +540,21 @@ export function VehiclePassportPage() {
       setCopyMessage('Passport link copied.')
     } catch {
       setCopyMessage('Copy is unavailable in this browser; use the link below.')
+    }
+  }
+
+  async function handleAnchor(eventId: string) {
+    setEventsError(null)
+    setAnchoringId(eventId)
+    try {
+      const updated = await anchorVehicleEvent(eventId)
+      setEvents((current) =>
+        current.map((event) => (event.id === eventId ? updated : event)),
+      )
+    } catch (anchorError: unknown) {
+      setEventsError(getApiErrorMessage(anchorError, 'Unable to anchor this event.'))
+    } finally {
+      setAnchoringId(null)
     }
   }
 
@@ -651,6 +670,32 @@ export function VehiclePassportPage() {
                           Mileage alert flagged for human review; this is not a fraud finding.
                         </p>
                       )}
+                      {event.canonicalHash && (
+                        <p className="mt-3 break-all font-mono text-xs text-slate-500">
+                          Canonical SHA-256: {event.canonicalHash}
+                        </p>
+                      )}
+                      {event.blockchainAnchors[0] && (
+                        <p className="mt-2 text-xs text-slate-400">
+                          Anchor {event.blockchainAnchors[0].status.toLowerCase()}
+                          {event.blockchainAnchors[0].transactionHash &&
+                            ` · transaction ${event.blockchainAnchors[0].transactionHash}`}
+                          {event.blockchainAnchors[0].blockNumber &&
+                            ` · block ${event.blockchainAnchors[0].blockNumber}`}
+                        </p>
+                      )}
+                      {user?.roles.some((role) => role === 'ADMIN' || role === 'REVIEWER') &&
+                        (event.status === 'APPROVED' || event.status === 'ANCHOR_FAILED') && (
+                          <button
+                            className={`${secondaryButtonClass} mt-3`}
+                            disabled={anchoringId !== null}
+                            onClick={() => void handleAnchor(event.id)}
+                            type="button"
+                          >
+                            <RefreshCw aria-hidden="true" size={15} />
+                            {anchoringId === event.id ? 'Anchoring…' : 'Anchor event'}
+                          </button>
+                        )}
                       {event.evidenceFiles.length > 0 && (
                         <ul className="mt-3 space-y-2">
                           {event.evidenceFiles.map((file) => (
@@ -669,7 +714,11 @@ export function VehiclePassportPage() {
                         </ul>
                       )}
                       {['APPROVED', 'ANCHOR_PENDING', 'ANCHORED', 'ANCHOR_FAILED'].includes(event.status) &&
-                        !events.some((candidate) => candidate.supersedesEventId === event.id) && (
+                        !events.some(
+                          (candidate) =>
+                            candidate.supersedesEventId === event.id &&
+                            ['PENDING_REVIEW', 'APPROVED', 'ANCHOR_PENDING', 'ANCHORED', 'ANCHOR_FAILED'].includes(candidate.status),
+                        ) && (
                           <Link
                             className="mt-3 inline-block text-sm text-cyan-200 underline"
                             to={`/vehicles/${vehicle.id}/events/new?supersedesEventId=${encodeURIComponent(event.id)}`}
@@ -720,9 +769,12 @@ export function VehiclePassportPage() {
 export function EventSubmissionPage() {
   const { vehicleId } = useParams()
   const [searchParams] = useSearchParams()
+  const { user } = useAuth()
   const [vehicle, setVehicle] = useState<Vehicle | null>(null)
   const [vin, setVin] = useState('')
   const [eventType, setEventType] = useState<ContributorEventType>('MAINTENANCE')
+  const [contributorPermissions, setContributorPermissions] = useState<ContributorEventType[]>([])
+  const [permissionsLoaded, setPermissionsLoaded] = useState(false)
   const [eventDate, setEventDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [description, setDescription] = useState('')
   const [mileageKm, setMileageKm] = useState('')
@@ -733,6 +785,41 @@ export function EventSubmissionPage() {
   const [error, setError] = useState<string | null>(null)
   const [submittedEvent, setSubmittedEvent] = useState<VehicleEvent | null>(null)
   const supersedesEventId = searchParams.get('supersedesEventId') ?? undefined
+  const canSubmitAnyCategory = user?.roles.some(
+    (role) => role === 'OWNER' || role === 'ADMIN',
+  )
+  const contributorOnly = Boolean(
+    user?.roles.includes('CONTRIBUTOR') && !canSubmitAnyCategory,
+  )
+  const allowedEventTypes = canSubmitAnyCategory
+    ? contributorEventTypes
+    : contributorPermissions
+  const loadingPermissions = contributorOnly && !permissionsLoaded
+
+  useEffect(() => {
+    if (!contributorOnly) return
+
+    let active = true
+    void getMyContributorApplication()
+      .then((application) => {
+        if (!active) return
+        const permissions =
+          application?.applicationStatus === 'APPROVED'
+            ? application.eventPermissions
+            : []
+        setContributorPermissions(permissions)
+        if (permissions.length > 0) setEventType(permissions[0])
+      })
+      .catch((loadError: unknown) => {
+        if (active) setError(getApiErrorMessage(loadError, 'Unable to load event permissions.'))
+      })
+      .finally(() => {
+        if (active) setPermissionsLoaded(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [contributorOnly, user])
 
   useEffect(() => {
     let active = true
@@ -845,8 +932,10 @@ export function EventSubmissionPage() {
               This submission will be reviewed as a correction. The existing approved record remains unchanged unless the correction is approved.
             </p>
           )}
-          {loadingVehicle ? (
-            <p className="text-sm text-slate-400">Loading vehicle…</p>
+          {loadingVehicle || loadingPermissions ? (
+            <p className="text-sm text-slate-400">
+              {loadingVehicle ? 'Loading vehicle…' : 'Loading event permissions…'}
+            </p>
           ) : (
             <form className="grid gap-5 sm:grid-cols-2" onSubmit={handleSubmit}>
               <div>
@@ -881,10 +970,15 @@ export function EventSubmissionPage() {
                   onChange={(event) => setEventType(event.target.value as ContributorEventType)}
                   value={eventType}
                 >
-                  {contributorEventTypes.map((type) => (
+                  {allowedEventTypes.map((type) => (
                     <option key={type} value={type}>{eventTypeLabels[type]}</option>
                   ))}
                 </select>
+                {!canSubmitAnyCategory && allowedEventTypes.length === 0 && (
+                  <p className="mt-1 text-xs text-rose-200">
+                    Your account has no approved event categories. Contact an administrator.
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-200" htmlFor="event-date">
@@ -970,7 +1064,14 @@ export function EventSubmissionPage() {
                 </p>
               )}
               <div className="sm:col-span-2">
-                <button className={`${primaryButtonClass} disabled:cursor-wait disabled:opacity-60`} disabled={submitting} type="submit">
+                <button
+                  className={`${primaryButtonClass} disabled:cursor-wait disabled:opacity-60`}
+                  disabled={
+                    submitting ||
+                    (!canSubmitAnyCategory && allowedEventTypes.length === 0)
+                  }
+                  type="submit"
+                >
                   <Upload aria-hidden="true" size={17} />
                   {submitting ? 'Uploading evidence…' : 'Submit for review'}
                 </button>
@@ -985,6 +1086,7 @@ export function EventSubmissionPage() {
 
 export function ReviewQueuePage() {
   const [events, setEvents] = useState<VehicleEvent[]>([])
+  const [anchorCandidates, setAnchorCandidates] = useState<VehicleEvent[]>([])
   const [anomalies, setAnomalies] = useState<MileageAnomaly[]>([])
   const [rejectionReasons, setRejectionReasons] = useState<Record<string, string>>({})
   const [resolutionNotes, setResolutionNotes] = useState<Record<string, string>>({})
@@ -994,18 +1096,24 @@ export function ReviewQueuePage() {
   const [notice, setNotice] = useState<string | null>(null)
 
   async function refreshReviewData() {
-    const [queue, alerts] = await Promise.all([getReviewQueue(), getMileageAnomalies()])
+    const [queue, alerts, anchors] = await Promise.all([
+      getReviewQueue(),
+      getMileageAnomalies(),
+      getAnchorQueue(),
+    ])
     setEvents(queue)
     setAnomalies(alerts)
+    setAnchorCandidates(anchors)
   }
 
   useEffect(() => {
     let active = true
-    void Promise.all([getReviewQueue(), getMileageAnomalies()])
-      .then(([queue, alerts]) => {
+    void Promise.all([getReviewQueue(), getMileageAnomalies(), getAnchorQueue()])
+      .then(([queue, alerts, anchors]) => {
         if (active) {
           setEvents(queue)
           setAnomalies(alerts)
+          setAnchorCandidates(anchors)
         }
       })
       .catch((loadError: unknown) => {
@@ -1034,6 +1142,12 @@ export function ReviewQueuePage() {
         ...(status === 'REJECTED' && rejectionReason ? { rejectionReason } : {}),
       })
       setEvents((current) => current.filter((entry) => entry.id !== eventId))
+      if (status === 'APPROVED') {
+        setAnchorCandidates((current) => [
+          result.event,
+          ...current.filter((entry) => entry.id !== eventId),
+        ])
+      }
       if (result.mileageAnomaly) {
         setNotice('Approved with a mileage alert. The reading has been flagged for human review, not treated as a fraud finding.')
         setAnomalies(await getMileageAnomalies())
@@ -1042,6 +1156,21 @@ export function ReviewQueuePage() {
       }
     } catch (reviewError: unknown) {
       setError(getApiErrorMessage(reviewError, 'Unable to update this event.'))
+    } finally {
+      setReviewingId(null)
+    }
+  }
+
+  async function handleAnchor(eventId: string) {
+    setError(null)
+    setNotice(null)
+    setReviewingId(eventId)
+    try {
+      await anchorVehicleEvent(eventId)
+      setAnchorCandidates((current) => current.filter((event) => event.id !== eventId))
+      setNotice('Event anchored and confirmed on the configured EVM network.')
+    } catch (anchorError: unknown) {
+      setError(getApiErrorMessage(anchorError, 'Unable to anchor this event.'))
     } finally {
       setReviewingId(null)
     }
@@ -1166,6 +1295,49 @@ export function ReviewQueuePage() {
                     Reject
                   </button>
                 </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+      <section className="mt-10 max-w-5xl">
+        <h2 className="mb-4 text-lg font-semibold text-white">Approved events ready for anchoring</h2>
+        {anchorCandidates.length === 0 ? (
+          <p className="text-sm text-slate-400">No approved events are waiting for an anchor.</p>
+        ) : (
+          <div className="space-y-3">
+            {anchorCandidates.map((event) => (
+              <article
+                className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4"
+                key={event.id}
+              >
+                <div>
+                  <p className="font-medium text-white">
+                    {event.eventType.replaceAll('_', ' ')} · {event.vehicle.make} {event.vehicle.model}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    VIN {event.vehicle.vin} · {new Date(event.eventDate).toLocaleDateString()}
+                    {event.status === 'ANCHOR_FAILED' && ' · previous attempt failed'}
+                  </p>
+                  {event.canonicalHash && (
+                    <p className="mt-2 break-all font-mono text-xs text-slate-500">
+                      SHA-256 {event.canonicalHash}
+                    </p>
+                  )}
+                </div>
+                <button
+                  className={`${secondaryButtonClass} disabled:opacity-50`}
+                  disabled={reviewingId !== null}
+                  onClick={() => void handleAnchor(event.id)}
+                  type="button"
+                >
+                  <RefreshCw aria-hidden="true" size={15} />
+                  {reviewingId === event.id
+                    ? 'Anchoring…'
+                    : event.status === 'ANCHOR_FAILED'
+                      ? 'Retry anchor'
+                      : 'Anchor event'}
+                </button>
               </article>
             ))}
           </div>
@@ -1362,6 +1534,9 @@ export function VerificationPage() {
                       {new Date(event.eventDate).toLocaleDateString()} · {eventStatusLabel(event.status)}
                       {event.mileageKm !== null && ` · ${event.mileageKm.toLocaleString()} km`}
                     </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Integrity: {integrityStatusLabel(event.integrityStatus)}
+                    </p>
                   </li>
                 ))}
               </ol>
@@ -1405,6 +1580,21 @@ const eventStatusLabels: Record<EventStatus, string> = {
 
 function eventStatusLabel(status: EventStatus): string {
   return eventStatusLabels[status]
+}
+
+function integrityStatusLabel(
+  status: 'MATCH' | 'MISMATCH' | 'NOT_ANCHORED' | 'UNAVAILABLE',
+): string {
+  switch (status) {
+    case 'MATCH':
+      return 'anchor matches current event'
+    case 'MISMATCH':
+      return 'anchored data differs'
+    case 'NOT_ANCHORED':
+      return 'not anchored'
+    case 'UNAVAILABLE':
+      return 'verification unavailable'
+  }
 }
 
 function formatFileSize(sizeBytes: number): string {

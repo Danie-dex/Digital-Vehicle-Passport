@@ -6,6 +6,10 @@ import type { Prisma } from '../generated/prisma/client.ts'
 import { prisma } from '../config/database.ts'
 import { env } from '../config/env.ts'
 import {
+  CANONICAL_EVENT_SCHEMA_VERSION,
+  hashCanonicalEvent,
+} from '../events/canonical-event.ts'
+import {
   anomalyParamsSchema,
   eventIdParamsSchema,
   eventListQuerySchema,
@@ -19,6 +23,7 @@ import { ApiError } from '../errors/api-error.ts'
 import { requireAuthentication, requireRoles } from '../middleware/authentication.ts'
 import { requireTrustedOrigin } from '../middleware/trusted-origin.ts'
 import { validateRequest } from '../middleware/validate-request.ts'
+import { createBlockchainService } from '../services/blockchain.service.ts'
 import { createSupabaseStorageService, EvidenceValidationError } from '../services/supabase-storage.service.ts'
 
 const router = Router()
@@ -26,7 +31,7 @@ const allowedEvidenceTypes = new Set(['application/pdf', 'image/jpeg', 'image/pn
 const evidenceParser = multer({
   storage: multer.memoryStorage(),
   limits: {
-    fileSize: env.SUPABASE_STORAGE_FILE_SIZE_LIMIT,
+    fileSize: Math.min(env.SUPABASE_STORAGE_FILE_SIZE_LIMIT, 10 * 1024 * 1024),
     files: 5,
     fields: 1,
     fieldSize: 64 * 1024,
@@ -54,7 +59,7 @@ const parseEvidenceUpload: RequestHandler = (request, response, next) => {
           tooLarge ? 413 : 400,
           tooLarge ? 'EVIDENCE_FILE_TOO_LARGE' : 'INVALID_EVIDENCE_UPLOAD',
           tooLarge
-            ? 'An evidence file exceeds the configured size limit.'
+            ? 'An evidence file exceeds the allowed per-file size limit.'
             : 'The evidence upload exceeds the allowed file or field limits.',
         ),
       )
@@ -91,6 +96,8 @@ const eventSelect = {
   status: true,
   rejectionReason: true,
   supersedesEventId: true,
+  canonicalHash: true,
+  canonicalSchemaVersion: true,
   reviewedAt: true,
   vehicle: {
     select: { id: true, vin: true, make: true, model: true, modelYear: true },
@@ -126,7 +133,8 @@ router.post(
   async (request, response) => {
     const { vehicleId } = vehicleEventParamsSchema.parse(request.params)
     const result = await createEvent(request, { vehicleId })
-    response.status(201).json({ success: true, data: { event: serializeEvent(result) } })
+    const event = await attachLatestAnchor(requireDatabase(), result)
+    response.status(201).json({ success: true, data: { event: serializeEvent(event) } })
   },
 )
 
@@ -144,7 +152,8 @@ router.post(
       throw new ApiError(400, 'VEHICLE_VIN_REQUIRED', 'Provide the vehicle VIN.')
     }
     const result = await createEvent(request, { vin: input.vin })
-    response.status(201).json({ success: true, data: { event: serializeEvent(result) } })
+    const event = await attachLatestAnchor(requireDatabase(), result)
+    response.status(201).json({ success: true, data: { event: serializeEvent(event) } })
   },
 )
 
@@ -168,7 +177,7 @@ router.get(
     response.json({
       success: true,
       data: {
-        events: page.map(serializeEvent),
+        events: (await attachLatestAnchors(database, page)).map(serializeEvent),
         nextCursor: hasMore ? page.at(-1)?.id ?? null : null,
       },
     })
@@ -223,7 +232,7 @@ router.get(
     response.json({
       success: true,
       data: {
-        events: page.map(serializeEvent),
+        events: (await attachLatestAnchors(database, page)).map(serializeEvent),
         nextCursor: hasMore ? page.at(-1)?.id ?? null : null,
       },
     })
@@ -250,7 +259,7 @@ router.get(
     response.json({
       success: true,
       data: {
-        events: page.map(serializeEvent),
+        events: (await attachLatestAnchors(database, page)).map(serializeEvent),
         nextCursor: hasMore ? page.at(-1)?.id ?? null : null,
       },
     })
@@ -280,9 +289,14 @@ router.patch(
           eventType: true,
           eventDate: true,
           mileageKm: true,
+          description: true,
+          locationText: true,
+          submittedAt: true,
+          contributorProfileId: true,
           status: true,
           submittedById: true,
           supersedesEventId: true,
+          evidenceFiles: { select: { checksum: true } },
         },
       })
       if (!existing) {
@@ -295,6 +309,8 @@ router.patch(
         throw new ApiError(409, 'CANNOT_REVIEW_OWN_EVENT', 'You cannot review your own event.')
       }
 
+      const canonicalHash =
+        review.status === 'APPROVED' ? hashCanonicalEvent(existing) : undefined
       const updated = await transaction.vehicleEvent.updateMany({
         where: { id: existing.id, status: 'PENDING_REVIEW' },
         data: {
@@ -303,6 +319,12 @@ router.patch(
           reviewedAt: new Date(),
           rejectionReason:
             review.status === 'REJECTED' ? review.rejectionReason ?? null : null,
+          ...(canonicalHash
+            ? {
+                canonicalHash,
+                canonicalSchemaVersion: CANONICAL_EVENT_SCHEMA_VERSION,
+              }
+            : {}),
         },
       })
       if (updated.count !== 1) {
@@ -405,11 +427,218 @@ router.patch(
       return { event, mileageAnomaly }
     })
 
+    const event = await attachLatestAnchor(database, result.event)
     response.json({
       success: true,
       data: {
-        event: serializeEvent(result.event),
+        event: serializeEvent(event),
         mileageAnomaly: result.mileageAnomaly,
+      },
+    })
+  },
+)
+
+router.post(
+  '/events/:eventId/anchor',
+  requireTrustedOrigin,
+  requireAuthentication,
+  requireRoles('REVIEWER', 'ADMIN'),
+  validateRequest({ params: eventIdParamsSchema }),
+  async (request, response) => {
+    const user = requireUser(request.authUser)
+    const { eventId } = eventIdParamsSchema.parse(request.params)
+    const database = requireDatabase()
+    const blockchain = createBlockchainService()
+    const chainId = env.CHAIN_ID
+    const contractAddress = env.CONTRACT_ADDRESS
+    if (!blockchain || chainId === undefined || !contractAddress) {
+      throw new ApiError(
+        503,
+        'BLOCKCHAIN_UNAVAILABLE',
+        'Blockchain anchoring is not configured on this server.',
+      )
+    }
+
+    const pending = await database.$transaction(async (transaction) => {
+      const event = await transaction.vehicleEvent.findUnique({
+        where: { id: eventId },
+        select: {
+          id: true,
+          vehicleId: true,
+          eventType: true,
+          eventDate: true,
+          submittedAt: true,
+          description: true,
+          mileageKm: true,
+          locationText: true,
+          contributorProfileId: true,
+          supersedesEventId: true,
+          canonicalHash: true,
+          canonicalSchemaVersion: true,
+          status: true,
+          evidenceFiles: { select: { checksum: true } },
+        },
+      })
+      if (!event) {
+        throw new ApiError(404, 'EVENT_NOT_FOUND', 'The event was not found.')
+      }
+      if (event.status !== 'APPROVED' && event.status !== 'ANCHOR_FAILED') {
+        throw new ApiError(
+          409,
+          'EVENT_NOT_READY_FOR_ANCHOR',
+          'Only approved events or failed anchors can be submitted.',
+        )
+      }
+      if (
+        !event.canonicalHash ||
+        event.canonicalSchemaVersion !== CANONICAL_EVENT_SCHEMA_VERSION
+      ) {
+        throw new ApiError(
+          409,
+          'CANONICAL_HASH_MISSING',
+          'The event does not have a supported canonical hash.',
+        )
+      }
+      if (hashCanonicalEvent(event) !== event.canonicalHash) {
+        throw new ApiError(
+          409,
+          'CANONICAL_HASH_MISMATCH',
+          'The event no longer matches its approved canonical hash.',
+        )
+      }
+
+      const statusUpdate = await transaction.vehicleEvent.updateMany({
+        where: { id: event.id, status: { in: ['APPROVED', 'ANCHOR_FAILED'] } },
+        data: { status: 'ANCHOR_PENDING' },
+      })
+      if (statusUpdate.count !== 1) {
+        throw new ApiError(
+          409,
+          'EVENT_NOT_READY_FOR_ANCHOR',
+          'The event is already being anchored or has changed.',
+        )
+      }
+
+      const latestAttempt = await transaction.blockchainAnchor.findFirst({
+        where: { eventId: event.id },
+        orderBy: { attempt: 'desc' },
+        select: { attempt: true },
+      })
+      const anchor = await transaction.blockchainAnchor.create({
+        data: {
+          eventId: event.id,
+          attempt: (latestAttempt?.attempt ?? 0) + 1,
+          chainId: BigInt(chainId),
+          contractAddress,
+          recordHash: event.canonicalHash,
+          status: 'PENDING',
+        },
+      })
+      await transaction.auditLog.create({
+        data: {
+          actorUserId: user.id,
+          action: 'VEHICLE_EVENT_ANCHOR_REQUESTED',
+          entityType: 'VEHICLE_EVENT',
+          entityId: event.id,
+          metadata: { attempt: anchor.attempt, recordHash: event.canonicalHash },
+        },
+      })
+      return { event, anchor, recordHash: event.canonicalHash }
+    })
+
+    let submission
+    try {
+      submission = await blockchain.submitAnchor(eventId, pending.recordHash)
+    } catch {
+      await failAnchor(database, pending.anchor.id, eventId, user.id)
+      console.error('Blockchain rejected or could not accept an event anchor.')
+      throw new ApiError(
+        502,
+        'BLOCKCHAIN_SUBMISSION_FAILED',
+        'The event could not be submitted to the blockchain.',
+      )
+    }
+
+    await database.blockchainAnchor.update({
+      where: { id: pending.anchor.id },
+      data: { transactionHash: submission.transactionHash, status: 'SUBMITTED' },
+    })
+
+    let confirmation
+    try {
+      confirmation = await submission.waitForConfirmation()
+      if (confirmation.recordHash !== pending.recordHash) {
+        throw new Error('The confirmed on-chain hash did not match the approved event.')
+      }
+    } catch {
+      await failAnchor(database, pending.anchor.id, eventId, user.id, submission.transactionHash)
+      console.error('Blockchain event anchor was not confirmed or did not match.')
+      throw new ApiError(
+        502,
+        'BLOCKCHAIN_CONFIRMATION_FAILED',
+        'The blockchain did not confirm the event anchor.',
+      )
+    }
+
+    const confirmedAt = new Date()
+    const result = await database.$transaction(async (transaction) => {
+      await transaction.blockchainAnchor.update({
+        where: { id: pending.anchor.id },
+        data: {
+          status: 'CONFIRMED',
+          blockNumber: confirmation.blockNumber,
+          confirmedAt,
+        },
+      })
+      await transaction.vehicleEvent.updateMany({
+        where: { id: eventId, status: 'ANCHOR_PENDING' },
+        data: { status: 'ANCHORED' },
+      })
+      await transaction.auditLog.create({
+        data: {
+          actorUserId: user.id,
+          action: 'VEHICLE_EVENT_ANCHORED',
+          entityType: 'VEHICLE_EVENT',
+          entityId: eventId,
+          metadata: {
+            transactionHash: submission.transactionHash,
+            blockNumber: confirmation.blockNumber.toString(),
+          },
+        },
+      })
+      return transaction.vehicleEvent.findUniqueOrThrow({
+        where: { id: eventId },
+        select: eventSelect,
+      })
+    })
+
+    const event = await attachLatestAnchor(database, result)
+    response.json({ success: true, data: { event: serializeEvent(event) } })
+  },
+)
+
+router.get(
+  '/events/anchor',
+  requireAuthentication,
+  requireRoles('REVIEWER', 'ADMIN'),
+  validateRequest({ query: eventListQuerySchema }),
+  async (request, response) => {
+    const { limit, cursor } = eventListQuerySchema.parse(request.query)
+    const database = requireDatabase()
+    const events = await database.vehicleEvent.findMany({
+      where: { status: { in: ['APPROVED', 'ANCHOR_FAILED'] } },
+      orderBy: [{ reviewedAt: 'asc' }, { id: 'asc' }],
+      take: limit + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      select: eventSelect,
+    })
+    const hasMore = events.length > limit
+    const page = hasMore ? events.slice(0, limit) : events
+    response.json({
+      success: true,
+      data: {
+        events: (await attachLatestAnchors(database, page)).map(serializeEvent),
+        nextCursor: hasMore ? page.at(-1)?.id ?? null : null,
       },
     })
   },
@@ -575,6 +804,7 @@ router.get(
     }
     try {
       const signedUrl = await storage.createSignedDownloadUrl(evidence.objectKey, 60)
+      response.setHeader('Cache-Control', 'private, no-store')
       response.redirect(302, signedUrl)
     } catch {
       console.error('Could not create an authorized evidence download link.')
@@ -643,7 +873,13 @@ async function createEvent(
         vehicleId: vehicle.id,
         eventType: input.eventType,
         status: { in: ['APPROVED', 'ANCHOR_PENDING', 'ANCHORED', 'ANCHOR_FAILED'] },
-        supersededBy: { none: {} },
+        supersededBy: {
+          none: {
+            status: {
+              in: ['PENDING_REVIEW', 'APPROVED', 'ANCHOR_PENDING', 'ANCHORED', 'ANCHOR_FAILED'],
+            },
+          },
+        },
       },
       select: { id: true },
     })
@@ -699,7 +935,7 @@ async function createEvent(
 
   try {
     return await database.$transaction(async (transaction) => {
-      const event = await transaction.vehicleEvent.create({
+      await transaction.vehicleEvent.create({
         data: {
           id: eventId,
           vehicleId: vehicle.id,
@@ -716,37 +952,41 @@ async function createEvent(
             ? { supersedesEventId: input.supersedesEventId }
             : {}),
           status: 'PENDING_REVIEW',
-          evidenceFiles: {
-            create: uploaded.map((file) => ({
-              storageProvider: 'SUPABASE',
-              objectKey: file.objectKey,
-              originalFileName: file.originalFileName,
-              mimeType: file.mimeType,
-              sizeBytes: BigInt(file.sizeBytes),
-              checksum: file.checksum,
-              uploadedById: user.id,
-            })),
-          },
         },
-        select: eventSelect,
+        select: { id: true },
+      })
+      await transaction.evidenceFile.createMany({
+        data: uploaded.map((file) => ({
+          eventId,
+          storageProvider: 'SUPABASE',
+          objectKey: file.objectKey,
+          originalFileName: file.originalFileName,
+          mimeType: file.mimeType,
+          sizeBytes: BigInt(file.sizeBytes),
+          checksum: file.checksum,
+          uploadedById: user.id,
+        })),
       })
       await transaction.auditLog.create({
         data: {
           actorUserId: user.id,
           action: 'VEHICLE_EVENT_SUBMITTED',
           entityType: 'VEHICLE_EVENT',
-          entityId: event.id,
+          entityId: eventId,
           metadata: {
-            vehicleId: event.vehicleId,
-            eventType: event.eventType,
+            vehicleId: vehicle.id,
+            eventType: input.eventType,
             evidenceCount: uploaded.length,
-            ...(event.supersedesEventId
-              ? { supersedesEventId: event.supersedesEventId }
+            ...(input.supersedesEventId
+              ? { supersedesEventId: input.supersedesEventId }
               : {}),
           },
         },
       })
-      return event
+      return transaction.vehicleEvent.findUniqueOrThrow({
+        where: { id: eventId },
+        select: eventSelect,
+      })
     })
   } catch (error) {
     await cleanupEvidence(storage, uploaded)
@@ -774,6 +1014,85 @@ async function cleanupEvidence(
       'The event could not be saved and uploaded evidence needs administrator cleanup.',
     )
   }
+}
+
+async function attachLatestAnchors<T extends { id: string }>(
+  database: ReturnType<typeof requireDatabase>,
+  events: T[],
+): Promise<(T & { blockchainAnchors: AnchorMetadata[] })[]> {
+  if (events.length === 0) {
+    return []
+  }
+  const anchors = await database.blockchainAnchor.findMany({
+    where: { eventId: { in: events.map(({ id }) => id) } },
+    orderBy: [{ eventId: 'asc' }, { submittedAt: 'desc' }, { attempt: 'desc' }],
+    select: {
+      id: true,
+      eventId: true,
+      attempt: true,
+      chainId: true,
+      contractAddress: true,
+      transactionHash: true,
+      blockNumber: true,
+      recordHash: true,
+      status: true,
+      submittedAt: true,
+      confirmedAt: true,
+    },
+  })
+  const latest = new Map<string, (typeof anchors)[number]>()
+  for (const anchor of anchors) {
+    if (!latest.has(anchor.eventId)) {
+      latest.set(anchor.eventId, anchor)
+    }
+  }
+  return events.map((event) => {
+    const anchor = latest.get(event.id)
+    return { ...event, blockchainAnchors: anchor ? [anchor] : [] }
+  })
+}
+
+async function attachLatestAnchor<T extends { id: string }>(
+  database: ReturnType<typeof requireDatabase>,
+  event: T,
+): Promise<T & { blockchainAnchors: AnchorMetadata[] }> {
+  const [result] = await attachLatestAnchors(database, [event])
+  if (!result) {
+    throw new Error('The event anchor metadata could not be loaded.')
+  }
+  return result
+}
+
+async function failAnchor(
+  database: ReturnType<typeof requireDatabase>,
+  anchorId: string,
+  eventId: string,
+  actorUserId: string,
+  transactionHash?: string,
+): Promise<void> {
+  await database.$transaction(async (transaction) => {
+    await transaction.blockchainAnchor.updateMany({
+      where: { id: anchorId, status: { in: ['PENDING', 'SUBMITTED'] } },
+      data: {
+        status: 'FAILED',
+        failureReason: 'The transaction could not be confirmed or verified.',
+        ...(transactionHash ? { transactionHash } : {}),
+      },
+    })
+    await transaction.vehicleEvent.updateMany({
+      where: { id: eventId, status: 'ANCHOR_PENDING' },
+      data: { status: 'ANCHOR_FAILED' },
+    })
+    await transaction.auditLog.create({
+      data: {
+        actorUserId,
+        action: 'VEHICLE_EVENT_ANCHOR_FAILED',
+        entityType: 'VEHICLE_EVENT',
+        entityId: eventId,
+        metadata: { transactionHash: transactionHash ?? null },
+      },
+    })
+  })
 }
 
 function sanitizeFileName(fileName: string): string {
@@ -805,12 +1124,32 @@ function requireDatabase() {
   return prisma
 }
 
+type AnchorMetadata = {
+  id: string
+  eventId: string
+  attempt: number
+  chainId: bigint
+  contractAddress: string
+  transactionHash: string | null
+  blockNumber: bigint | null
+  recordHash: string
+  status: string
+  submittedAt: Date
+  confirmedAt: Date | null
+}
+
 function serializeEvent<
   T extends {
     eventDate: Date
     submittedAt: Date
     reviewedAt: Date | null
     evidenceFiles: { sizeBytes: bigint }[]
+    blockchainAnchors: {
+      chainId: bigint
+      blockNumber: bigint | null
+      submittedAt: Date
+      confirmedAt: Date | null
+    }[]
   },
 >(event: T) {
   return {
@@ -818,6 +1157,13 @@ function serializeEvent<
     eventDate: event.eventDate.toISOString(),
     submittedAt: event.submittedAt.toISOString(),
     reviewedAt: event.reviewedAt?.toISOString() ?? null,
+    blockchainAnchors: event.blockchainAnchors.map((anchor) => ({
+      ...anchor,
+      chainId: anchor.chainId.toString(),
+      blockNumber: anchor.blockNumber?.toString() ?? null,
+      submittedAt: anchor.submittedAt.toISOString(),
+      confirmedAt: anchor.confirmedAt?.toISOString() ?? null,
+    })),
     evidenceFiles: event.evidenceFiles.map((file) => ({
       ...file,
       sizeBytes: Number(file.sizeBytes),

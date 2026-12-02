@@ -1,0 +1,16 @@
+{
+  "C:\\Users\\USER\\Desktop\\Digital-Vehicle-Passport\\blockchain\\contracts\\VehiclePassportRegistry.sol": {
+    "jobHash": "solc-0_8_24-c555d165919b859e4ce12e4b803bde13c3d71127",
+    "isolated": false,
+    "compilerType": "solc",
+    "artifactPaths": [
+      "C:\\Users\\USER\\Desktop\\Digital-Vehicle-Passport\\blockchain\\artifacts\\contracts\\VehiclePassportRegistry.sol\\VehiclePassportRegistry.json"
+    ],
+    "buildInfoPath": "C:\\Users\\USER\\Desktop\\Digital-Vehicle-Passport\\blockchain\\artifacts\\build-info\\solc-0_8_24-c555d165919b859e4ce12e4b803bde13c3d71127.json",
+    "buildInfoOutputPath": "C:\\Users\\USER\\Desktop\\Digital-Vehicle-Passport\\blockchain\\artifacts\\build-info\\solc-0_8_24-c555d165919b859e4ce12e4b803bde13c3d71127.output.json",
+    "typeFilePath": "C:\\Users\\USER\\Desktop\\Digital-Vehicle-Passport\\blockchain\\artifacts\\contracts\\VehiclePassportRegistry.sol\\artifacts.d.ts",
+    "wasm": false,
+    "artifactsDirectory": "C:\\Users\\USER\\Desktop\\Digital-Vehicle-Passport\\blockchain\\artifacts",
+    "emitsTypeDeclarations": true
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "_format": "hh3-sol-build-info-1",
+  "id": "solc-0_8_24-c555d165919b859e4ce12e4b803bde13c3d71127",
+  "solcVersion": "0.8.24",
+  "solcLongVersion": "0.8.24+commit.e11b9ed9",
+  "compilerType": "solc",
+  "userSourceNameMap": {
+    "contracts/VehiclePassportRegistry.sol": "project/contracts/VehiclePassportRegistry.sol"
+  },
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "evmVersion": "shanghai",
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "evm.bytecode.linkReferences",
+            "evm.bytecode.object",
+            "evm.bytecode.opcodes",
+            "evm.bytecode.sourceMap",
+            "evm.deployedBytecode.immutableReferences",
+            "evm.deployedBytecode.linkReferences",
+            "evm.deployedBytecode.object",
+            "evm.deployedBytecode.opcodes",
+            "evm.deployedBytecode.sourceMap",
+            "evm.methodIdentifiers"
+          ]
+        }
+      },
+      "remappings": []
+    },
+    "sources": {
+      "project/contracts/VehiclePassportRegistry.sol": {
+        "content": "// SPDX-License-Identifier: MIT\r\npragma solidity ^0.8.24;\r\n\r\ncontract VehiclePassportRegistry {\r\n    address public owner;\r\n    mapping(address => bool) public authorizedAnchors;\r\n    mapping(bytes32 => bytes32) private recordHashes;\r\n\r\n    event RecordAnchored(\r\n        bytes32 indexed recordId,\r\n        bytes32 recordHash,\r\n        address indexed anchoredBy,\r\n        uint256 timestamp\r\n    );\r\n\r\n    error Unauthorized();\r\n    error InvalidRecord();\r\n    error ConflictingRecordHash();\r\n\r\n    constructor() {\r\n        owner = msg.sender;\r\n        authorizedAnchors[msg.sender] = true;\r\n    }\r\n\r\n    modifier onlyOwner() {\r\n        if (msg.sender != owner) revert Unauthorized();\r\n        _;\r\n    }\r\n\r\n    modifier onlyAuthorizedAnchor() {\r\n        if (!authorizedAnchors[msg.sender]) revert Unauthorized();\r\n        _;\r\n    }\r\n\r\n    function setAuthorizedAnchor(address account, bool authorized) external onlyOwner {\r\n        if (account == address(0)) revert InvalidRecord();\r\n        authorizedAnchors[account] = authorized;\r\n    }\r\n\r\n    function anchorRecord(bytes32 recordId, bytes32 recordHash) external onlyAuthorizedAnchor {\r\n        if (recordId == bytes32(0) || recordHash == bytes32(0)) revert InvalidRecord();\r\n\r\n        bytes32 existingHash = recordHashes[recordId];\r\n        if (existingHash != bytes32(0)) {\r\n            if (existingHash != recordHash) revert ConflictingRecordHash();\r\n            return;\r\n        }\r\n\r\n        recordHashes[recordId] = recordHash;\r\n        emit RecordAnchored(recordId, recordHash, msg.sender, block.timestamp);\r\n    }\r\n\r\n    function getRecordHash(bytes32 recordId) external view returns (bytes32) {\r\n        return recordHashes[recordId];\r\n    }\r\n}\r\n"
+      }
+    }
+  }
+}

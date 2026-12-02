@@ -12,9 +12,11 @@ import { createApiRateLimiter } from './middleware/rate-limit.ts'
 import { validateRequest } from './middleware/validate-request.ts'
 import { createSessionToken } from './auth/session-token.ts'
 import { createSupabaseStorageService } from './services/supabase-storage.service.ts'
+import { env } from './config/env.ts'
 
 const server = app.listen(0, '127.0.0.1')
 await once(server, 'listening')
+const eventTestStorage = createSupabaseStorageService()
 
 const address = server.address()
 if (!address || typeof address === 'string') {
@@ -813,13 +815,16 @@ test(
 
 test(
   'vehicle events enforce contributor scope, private evidence, review, correction, and mileage alerts',
-  { skip: !prisma && 'DATABASE_URL is not configured' },
+  {
+    skip: !prisma
+      ? 'DATABASE_URL is not configured'
+      : !eventTestStorage
+        ? 'Supabase Storage is not configured'
+        : false,
+  },
   async () => {
-    if (!prisma) return
-    const storage = createSupabaseStorageService()
-    if (!storage) {
-      return
-    }
+    if (!prisma || !eventTestStorage) return
+    const storage = eventTestStorage
     assert.equal(await storage.getStatus(), 'connected')
 
     const suffix = randomUUID()
@@ -842,53 +847,49 @@ test(
       assert.ok(roleIds.get('CONTRIBUTOR'))
       assert.ok(roleIds.get('REVIEWER'))
 
-      const [owner, contributor, reviewer] = await Promise.all([
-        prisma.user.create({
-          data: {
-            fullName: 'Event Test Owner',
-            email: ownerEmail,
-            passwordHash: await bcrypt.hash('unused-test-password', 4),
-            userRoles: {
-              create: [
-                { roleId: roleIds.get('OWNER')! },
-                { roleId: roleIds.get('REVIEWER')! },
-              ],
+      const owner = await prisma.user.create({
+        data: {
+          fullName: 'Event Test Owner',
+          email: ownerEmail,
+          passwordHash: await bcrypt.hash('unused-test-password', 4),
+          userRoles: {
+            create: [
+              { roleId: roleIds.get('OWNER')! },
+              { roleId: roleIds.get('REVIEWER')! },
+            ],
+          },
+        },
+        select: { id: true },
+      })
+      const contributor = await prisma.user.create({
+        data: {
+          fullName: 'Event Test Contributor',
+          email: contributorEmail,
+          passwordHash: await bcrypt.hash('unused-test-password', 4),
+          userRoles: { create: { roleId: roleIds.get('CONTRIBUTOR')! } },
+          contributorProfile: {
+            create: {
+              organizationName: 'Temporary Event Test Center',
+              contributorType: 'SERVICE_CENTER',
+              applicationStatus: 'APPROVED',
+              eventPermissions: ['MAINTENANCE'],
             },
           },
-          select: { id: true },
-        }),
-        prisma.user.create({
-          data: {
-            fullName: 'Event Test Contributor',
-            email: contributorEmail,
-            passwordHash: await bcrypt.hash('unused-test-password', 4),
-            userRoles: { create: { roleId: roleIds.get('CONTRIBUTOR')! } },
-            contributorProfile: {
-              create: {
-                organizationName: 'Temporary Event Test Center',
-                contributorType: 'SERVICE_CENTER',
-                applicationStatus: 'APPROVED',
-                eventPermissions: ['MAINTENANCE'],
-              },
-            },
-          },
-          select: { id: true },
-        }),
-        prisma.user.create({
-          data: {
-            fullName: 'Event Test Reviewer',
-            email: reviewerEmail,
-            passwordHash: await bcrypt.hash('unused-test-password', 4),
-            userRoles: { create: { roleId: roleIds.get('REVIEWER')! } },
-          },
-          select: { id: true },
-        }),
-      ])
-      const [ownerToken, contributorToken, reviewerToken] = await Promise.all([
-        createSessionToken(owner.id),
-        createSessionToken(contributor.id),
-        createSessionToken(reviewer.id),
-      ])
+        },
+        select: { id: true },
+      })
+      const reviewer = await prisma.user.create({
+        data: {
+          fullName: 'Event Test Reviewer',
+          email: reviewerEmail,
+          passwordHash: await bcrypt.hash('unused-test-password', 4),
+          userRoles: { create: { roleId: roleIds.get('REVIEWER')! } },
+        },
+        select: { id: true },
+      })
+      const ownerToken = await createSessionToken(owner.id)
+      const contributorToken = await createSessionToken(contributor.id)
+      const reviewerToken = await createSessionToken(reviewer.id)
       const ownerCookie = `dvp_session=${ownerToken}`
       const contributorCookie = `dvp_session=${contributorToken}`
       const reviewerCookie = `dvp_session=${reviewerToken}`
@@ -1026,7 +1027,35 @@ test(
         where: { id: firstReading.id },
         select: { status: true },
       }))?.status, 'PENDING_REVIEW')
-      assert.equal((await (await approve(firstReading.id)).json()).data.event.status, 'APPROVED')
+      const firstApproval = await approve(firstReading.id)
+      const firstApprovalBody = await firstApproval.json()
+      assert.equal(firstApprovalBody.data.event.status, 'APPROVED')
+      assert.equal(firstApprovalBody.data.event.canonicalSchemaVersion, 1)
+      assert.match(firstApprovalBody.data.event.canonicalHash, /^[0-9a-f]{64}$/)
+      if (
+        !env.RPC_URL ||
+        env.CHAIN_ID === undefined ||
+        !env.CONTRACT_ADDRESS ||
+        !env.BLOCKCHAIN_SIGNER_PRIVATE_KEY
+      ) {
+        const disabledAnchor = await fetch(
+          `${apiUrl}/events/${firstReading.id}/anchor`,
+          {
+            method: 'POST',
+            headers: { Cookie: reviewerCookie, ...originHeaders },
+          },
+        )
+        assert.equal(disabledAnchor.status, 503)
+      }
+      const anchorQueue = await fetch(`${apiUrl}/events/anchor`, {
+        headers: { Cookie: reviewerCookie },
+      })
+      assert.equal(anchorQueue.status, 200)
+      assert.ok(
+        (await anchorQueue.json()).data.events.some(
+          (event: { id: string }) => event.id === firstReading.id,
+        ),
+      )
 
       const evidenceId = firstReading.evidenceFiles[0].id as string
       const privateDownload = await fetch(
@@ -1109,6 +1138,12 @@ test(
           (event: { mileageKm: number | null }) => event.mileageKm === 40000,
         ),
         false,
+      )
+      assert.ok(
+        publicBody.data.vehicle.events.every(
+          (event: { integrityStatus: string }) =>
+            event.integrityStatus === 'NOT_ANCHORED',
+        ),
       )
 
       const vehicleEvents = await fetch(`${apiUrl}/vehicles/${vehicle.id}/events`, {

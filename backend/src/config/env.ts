@@ -56,6 +56,26 @@ const environmentSchema = z.object({
     .positive()
     .max(50 * 1024 * 1024)
     .default(10 * 1024 * 1024),
+  RPC_URL: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z
+      .string()
+      .url()
+      .refine((value) => value.startsWith('http://') || value.startsWith('https://'))
+      .optional(),
+  ),
+  CHAIN_ID: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+  ),
+  CONTRACT_ADDRESS: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional(),
+  ),
+  BLOCKCHAIN_SIGNER_PRIVATE_KEY: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().regex(/^0x[0-9a-fA-F]{64}$/).optional(),
+  ),
 })
   .superRefine((config, context) => {
     if (config.NODE_ENV === 'production' && !config.JWT_SECRET) {
@@ -71,6 +91,21 @@ const environmentSchema = z.object({
         code: 'custom',
         path: ['SUPABASE_SECRET_KEY'],
         message: 'SUPABASE_URL and SUPABASE_SECRET_KEY must be configured together.',
+      })
+    }
+
+    const blockchainSettings = [
+      config.RPC_URL,
+      config.CHAIN_ID,
+      config.CONTRACT_ADDRESS,
+      config.BLOCKCHAIN_SIGNER_PRIVATE_KEY,
+    ]
+    if (blockchainSettings.some(Boolean) && blockchainSettings.some((value) => !value)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['RPC_URL'],
+        message:
+          'RPC_URL, CHAIN_ID, CONTRACT_ADDRESS, and BLOCKCHAIN_SIGNER_PRIVATE_KEY must be configured together.',
       })
     }
   })
