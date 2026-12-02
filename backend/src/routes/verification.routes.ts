@@ -49,7 +49,14 @@ const publicVehicleSelect = {
         where: { status: 'CONFIRMED' },
         orderBy: { submittedAt: 'desc' },
         take: 1,
-        select: { recordHash: true },
+        select: {
+          chainId: true,
+          contractAddress: true,
+          transactionHash: true,
+          blockNumber: true,
+          confirmedAt: true,
+          recordHash: true,
+        },
       },
     },
   },
@@ -101,6 +108,22 @@ router.get(
 
 export default router
 
+function serializePublicAnchor(anchor: {
+  chainId: bigint
+  contractAddress: string
+  transactionHash: string | null
+  blockNumber: bigint | null
+  confirmedAt: Date | null
+}) {
+  return {
+    chainId: anchor.chainId.toString(),
+    contractAddress: anchor.contractAddress,
+    transactionHash: anchor.transactionHash,
+    blockNumber: anchor.blockNumber?.toString() ?? null,
+    confirmedAt: anchor.confirmedAt?.toISOString() ?? null,
+  }
+}
+
 function requireDatabase() {
   if (!prisma) {
     throw new ApiError(503, 'DATABASE_UNAVAILABLE', 'The database is unavailable.')
@@ -132,7 +155,14 @@ async function serializePublicVehicle(vehicle: {
     canonicalHash: string | null
     canonicalSchemaVersion: number | null
     evidenceFiles: { checksum: string }[]
-    blockchainAnchors: { recordHash: string }[]
+    blockchainAnchors: {
+      chainId: bigint
+      contractAddress: string
+      transactionHash: string | null
+      blockNumber: bigint | null
+      confirmedAt: Date | null
+      recordHash: string
+    }[]
   }[]
 }) {
   const blockchain = createBlockchainService()
@@ -145,40 +175,37 @@ async function serializePublicVehicle(vehicle: {
           'NOT_ANCHORED'
         const anchor = event.blockchainAnchors[0]
         if (anchor) {
+          let calculatedHash: string | undefined
+          try {
+            calculatedHash =
+              event.canonicalHash &&
+              event.canonicalSchemaVersion === CANONICAL_EVENT_SCHEMA_VERSION
+                ? hashCanonicalEvent(event)
+                : undefined
+          } catch {
+            integrityStatus = 'MISMATCH'
+          }
+
           if (
-            !blockchain ||
-            !event.canonicalHash ||
-            event.canonicalSchemaVersion !== CANONICAL_EVENT_SCHEMA_VERSION
+            calculatedHash &&
+            event.canonicalHash &&
+            (calculatedHash !== event.canonicalHash ||
+              anchor.recordHash !== event.canonicalHash)
           ) {
+            integrityStatus = 'MISMATCH'
+          } else if (!calculatedHash) {
+            integrityStatus =
+              integrityStatus === 'MISMATCH' ? 'MISMATCH' : 'UNAVAILABLE'
+          } else if (!blockchain) {
             integrityStatus = 'UNAVAILABLE'
           } else {
-            let calculatedHash: string
             try {
-              calculatedHash = hashCanonicalEvent(event)
+              const onChainHash = await blockchain.getRecordHash(event.id)
+              integrityStatus =
+                onChainHash === event.canonicalHash ? 'MATCH' : 'MISMATCH'
             } catch {
-              integrityStatus = 'MISMATCH'
-              return {
-                eventType: event.eventType,
-                eventDate: event.eventDate.toISOString(),
-                mileageKm: event.mileageKm,
-                status: event.status,
-                integrityStatus,
-              }
-            }
-            if (
-              calculatedHash !== event.canonicalHash ||
-              anchor.recordHash !== event.canonicalHash
-            ) {
-              integrityStatus = 'MISMATCH'
-            } else {
-              try {
-                const onChainHash = await blockchain.getRecordHash(event.id)
-                integrityStatus =
-                  onChainHash === event.canonicalHash ? 'MATCH' : 'MISMATCH'
-              } catch {
-                console.error('Public blockchain verification is temporarily unavailable.')
-                integrityStatus = 'UNAVAILABLE'
-              }
+              console.error('Public blockchain verification is temporarily unavailable.')
+              integrityStatus = 'UNAVAILABLE'
             }
           }
         } else if (event.status === 'ANCHORED') {
@@ -190,6 +217,7 @@ async function serializePublicVehicle(vehicle: {
           mileageKm: event.mileageKm,
           status: event.status,
           integrityStatus,
+          ...(anchor ? { anchor: serializePublicAnchor(anchor) } : {}),
         }
       }),
     ),

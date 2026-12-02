@@ -1145,6 +1145,14 @@ test(
             event.integrityStatus === 'NOT_ANCHORED',
         ),
       )
+      assert.ok(
+        publicBody.data.vehicle.events.every(
+          (event: Record<string, unknown>) =>
+            !('canonicalHash' in event) &&
+            !('anchor' in event) &&
+            !('evidenceFiles' in event),
+        ),
+      )
 
       const vehicleEvents = await fetch(`${apiUrl}/vehicles/${vehicle.id}/events`, {
         headers: { Cookie: ownerCookie },
@@ -1174,6 +1182,7 @@ test(
           await storage.deleteEvidence(objectKey)
         }
         await prisma.eventAnomaly.deleteMany({ where: { eventId: { in: eventIds } } })
+        await prisma.blockchainAnchor.deleteMany({ where: { eventId: { in: eventIds } } })
         await prisma.evidenceFile.deleteMany({ where: { eventId: { in: eventIds } } })
         await prisma.auditLog.deleteMany({
           where: {

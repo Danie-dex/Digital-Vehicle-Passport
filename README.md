@@ -202,8 +202,13 @@ Public VIN/passport lookup reports `MATCH`, `MISMATCH`, `NOT_ANCHORED`, or
 descriptions. Do not treat a matching anchor as proof that the submitted facts
 are true.
 
-Anchoring remains disabled until a contract is deployed and all four settings
-are supplied. No live EVM transaction has been sent as part of this phase.
+Anchoring is enabled for the locally configured EVM test network. On 2026-12-02,
+an end-to-end smoke test on chain ID `80002` submitted and confirmed one event
+hash, and public VIN verification returned `MATCH`. The transaction hash is
+`0xc1c9856e83971f01ee489e53d067f0b2a069ad102a632c79f836478742710d9b`
+(block `54391863`). Temporary database users, vehicle, event, and evidence
+were removed after the test; the privacy-safe hash/reference remains on-chain.
+This confirms the configured test deployment, not production readiness.
 
 The contract package is independent of the Node API package:
 
@@ -276,3 +281,30 @@ public links.
   cannot be reached.
 - Blockchain anchoring can help detect changes to a record; it does not prove
   that the record is factually true.
+
+## Local container deployment
+
+The repository includes Docker images for the frontend and backend and a local
+Compose stack:
+
+```powershell
+Copy-Item .env.deployment.example .env.deployment
+# Fill .env.deployment locally; never commit it.
+docker compose --env-file .env.deployment up --build
+```
+
+Open `http://localhost:8080`. The Compose stack serves the frontend and proxies
+`/api` to the backend. Production deployments should use HTTPS, a public
+frontend/API origin for `FRONTEND_URL`, and a managed PostgreSQL direct/pooler
+configuration. The JWT cookie is `Secure` when `NODE_ENV=production`, so HTTPS
+is required outside local development.
+
+Before a new deployed environment receives traffic:
+
+1. Run `npm run db:validate` and apply only reviewed Prisma migrations.
+2. Run `npm run db:seed` once for system roles.
+3. Set `JWT_SECRET` to a persistent secret with at least 32 characters.
+4. Verify the private Supabase bucket and storage status.
+5. Deploy the registry contract and configure all blockchain values together.
+6. Run frontend/backend builds and all backend/contract tests.
+7. Create one operator/admin account using the existing secure grant-admin CLI.

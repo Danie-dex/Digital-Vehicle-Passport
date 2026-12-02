@@ -1537,6 +1537,34 @@ export function VerificationPage() {
                     <p className="mt-1 text-xs text-slate-500">
                       Integrity: {integrityStatusLabel(event.integrityStatus)}
                     </p>
+                    {event.anchor && (
+                      <dl className="mt-2 grid gap-1 text-xs text-slate-500 sm:grid-cols-2">
+                        <div>
+                          <dt className="inline">Chain:</dt>{' '}
+                          <dd className="inline font-mono">{event.anchor.chainId}</dd>
+                        </div>
+                        {event.anchor.blockNumber && (
+                          <div>
+                            <dt className="inline">Block:</dt>{' '}
+                            <dd className="inline font-mono">{event.anchor.blockNumber}</dd>
+                          </div>
+                        )}
+                        {event.anchor.transactionHash && (
+                          <div className="sm:col-span-2">
+                            <dt className="inline">Transaction:</dt>{' '}
+                            <dd className="inline break-all font-mono">
+                              {event.anchor.transactionHash}
+                            </dd>
+                          </div>
+                        )}
+                        <div className="sm:col-span-2">
+                          <dt className="inline">Contract:</dt>{' '}
+                          <dd className="inline break-all font-mono">
+                            {event.anchor.contractAddress}
+                          </dd>
+                        </div>
+                      </dl>
+                    )}
                   </li>
                 ))}
               </ol>

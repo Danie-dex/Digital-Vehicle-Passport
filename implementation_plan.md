@@ -88,6 +88,13 @@ Suggested commits: feat: add vehicle registration, fix: reject duplicate VIN, te
 - [ ] Smart contract access control works.
 - [ ] Blockchain anchor details are persisted.
 - [ ] VIN/QR verification works.
+
+### Sprint completion status
+- Sprints 0–6: implemented and locally verified.
+- Sprint 7: implemented; contract tests pass; one live Polygon Amoy anchor transaction confirmed.
+- Sprint 8: implemented; public integrity statuses and transaction metadata are exposed.
+- Sprint 9: implemented; backend/frontend/contract builds and tests pass; backend audit is clean.
+- Sprint 10: container deployment templates and handover configuration are prepared; Docker smoke test and public hosting remain manual.
 - [ ] Hash mismatch is detected.
 - [ ] Public lookup filters private data.
 - [ ] Main workflows have test evidence.

@@ -71,6 +71,13 @@ export type PublicVehicleEvent = Pick<
   'eventType' | 'eventDate' | 'mileageKm' | 'status'
 > & {
   integrityStatus: 'MATCH' | 'MISMATCH' | 'NOT_ANCHORED' | 'UNAVAILABLE'
+  anchor?: {
+    chainId: string
+    contractAddress: string
+    transactionHash: string | null
+    blockNumber: string | null
+    confirmedAt: string | null
+  }
 }
 
 export type MileageAnomaly = {
