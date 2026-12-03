@@ -30,8 +30,8 @@ The UI includes `/login`, `/register`, `/dashboard`,
 `/admin/contributors`, `/admin/users`, and
 `/admin/audit`. Authentication, contributor applications, vehicle
 registration, private passport details, lifecycle submission and review, private
-evidence handling, and public VIN/QR lookup are connected. Audit-log screens
-remain previews.
+evidence handling, public VIN/QR lookup, dashboard statistics, administrator
+user management, and audit-log retrieval are connected.
 
 ## Run the backend
 

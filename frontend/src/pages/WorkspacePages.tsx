@@ -58,6 +58,14 @@ import type {
   Vehicle,
   VehicleSummary,
 } from '../services/vehicles'
+import { getDashboardStatistics } from '../services/dashboard'
+import type { DashboardStatistics } from '../services/dashboard'
+import {
+  listAdminUsers,
+  listAuditRecords,
+  setUserActive,
+} from '../services/admin'
+import type { AdminUser, AuditRecord } from '../services/admin'
 
 const secondaryButtonClass =
   'inline-flex items-center justify-center gap-2 rounded-lg border border-slate-700 px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:border-cyan-300/70 hover:text-cyan-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300'
@@ -72,10 +80,16 @@ function MetricCard({
   label,
   description,
   icon,
+  value,
+  loading,
+  error,
 }: {
   label: string
   description: string
   icon: ReactNode
+  value: number | null
+  loading: boolean
+  error: string | null
 }) {
   return (
     <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
@@ -85,10 +99,17 @@ function MetricCard({
           {icon}
         </span>
       </div>
-      <p aria-label="Data unavailable" className="mt-5 text-3xl font-semibold text-white">
-        —
+      <p
+        aria-label={loading ? 'Loading' : error ? 'Data unavailable' : undefined}
+        className="mt-5 text-3xl font-semibold text-white"
+      >
+        {loading ? '...' : error ? '—' : value === null ? '0' : value}
       </p>
-      <p className="mt-2 text-xs leading-5 text-slate-500">{description}</p>
+      {error ? (
+        <p className="mt-2 text-xs leading-5 text-rose-200" role="alert">{error}</p>
+      ) : (
+        <p className="mt-2 text-xs leading-5 text-slate-500">{description}</p>
+      )}
     </section>
   )
 }
@@ -163,6 +184,9 @@ export function DashboardPage() {
   const { user } = useAuth()
   const [myEvents, setMyEvents] = useState<VehicleEvent[]>([])
   const [eventsError, setEventsError] = useState<string | null>(null)
+  const [statistics, setStatistics] = useState<DashboardStatistics | null>(null)
+  const [statisticsLoading, setStatisticsLoading] = useState(true)
+  const [statisticsError, setStatisticsError] = useState<string | null>(null)
   const canRegisterVehicles = user?.roles.some(
     (role) => role === 'OWNER' || role === 'ADMIN',
   )
@@ -175,6 +199,30 @@ export function DashboardPage() {
       })
       .catch((loadError: unknown) => {
         if (active) setEventsError(getApiErrorMessage(loadError, 'Unable to load your submissions.'))
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    void getDashboardStatistics()
+      .then((values) => {
+        if (active) {
+          setStatistics(values)
+          setStatisticsError(null)
+        }
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setStatisticsError(
+            getApiErrorMessage(loadError, 'Unable to load dashboard statistics.'),
+          )
+        }
+      })
+      .finally(() => {
+        if (active) setStatisticsLoading(false)
       })
     return () => {
       active = false
@@ -197,23 +245,35 @@ export function DashboardPage() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
           description="Visible to your account"
+          error={statisticsError}
           icon={<CarFront aria-hidden="true" size={18} />}
           label="Vehicles"
+          loading={statisticsLoading}
+          value={statistics?.totalVehicles ?? null}
         />
         <MetricCard
           description="Awaiting review"
+          error={statisticsError}
           icon={<ClipboardCheck aria-hidden="true" size={18} />}
           label="Pending events"
+          loading={statisticsLoading}
+          value={statistics?.pendingEvents ?? null}
         />
         <MetricCard
           description="Anchored records only"
+          error={statisticsError}
           icon={<ShieldCheck aria-hidden="true" size={18} />}
           label="Integrity checks"
+          loading={statisticsLoading}
+          value={statistics?.integrityChecks ?? null}
         />
         <MetricCard
           description="Needs human review"
+          error={statisticsError}
           icon={<Activity aria-hidden="true" size={18} />}
           label="Mileage alerts"
+          loading={statisticsLoading}
+          value={statistics?.mileageAlerts ?? null}
         />
       </div>
       <div className="mt-6">
@@ -2038,23 +2098,273 @@ export function ContributorManagementPage() {
 }
 
 export function UserManagementPage() {
+  const [users, setUsers] = useState<AdminUser[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [submittedSearch, setSubmittedSearch] = useState('')
+  const [role, setRole] = useState<'OWNER' | 'CONTRIBUTOR' | 'REVIEWER' | 'ADMIN' | ''>('')
+  const [status, setStatus] = useState<'ACTIVE' | 'INACTIVE' | ''>('')
+  const [page, setPage] = useState(1)
+  const [totalPages, setTotalPages] = useState(1)
+  const [total, setTotal] = useState(0)
+  const [updatingId, setUpdatingId] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError(null)
+    void listAdminUsers({
+      page,
+      limit: 20,
+      search: submittedSearch || undefined,
+      role: role || undefined,
+      status: status || undefined,
+    })
+      .then((result) => {
+        if (!active) return
+        setUsers(result.users)
+        setPage(result.pagination.page)
+        setTotalPages(result.pagination.totalPages)
+        setTotal(result.pagination.total)
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setError(getApiErrorMessage(loadError, 'Unable to load registered users.'))
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [page, role, status, submittedSearch])
+
+  async function handleSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setPage(1)
+    setSubmittedSearch(search)
+  }
+
+  async function handleActivation(user: AdminUser) {
+    setUpdatingId(user.id)
+    setActionError(null)
+    try {
+      await setUserActive(user.id, !user.isActive)
+      setUsers((current) =>
+        current.map((item) =>
+          item.id === user.id ? { ...item, isActive: !item.isActive } : item,
+        ),
+      )
+    } catch (loadError) {
+      setActionError(getApiErrorMessage(loadError, 'Unable to update account status.'))
+    } finally {
+      setUpdatingId(null)
+    }
+  }
+
   return (
     <>
       <PageHeader
         eyebrow="Administrator workspace"
         title="User access"
-        description="Account activation is enforced by the administrator API; this user-list screen is not connected yet."
+        description="Search, filter, and manage registered account access."
       />
-      <EmptyState
-        description="User records are not loaded here yet. Account activation changes can be made through the protected API."
-        icon={<Users aria-hidden="true" size={22} />}
-        title="User data unavailable"
-      />
+      <form
+        className="grid gap-3 rounded-xl border border-slate-800 bg-slate-900/50 p-4 md:grid-cols-[minmax(0,1fr)_180px_180px_auto]"
+        onSubmit={handleSearch}
+      >
+        <label className="sr-only" htmlFor="user-search">Search users</label>
+        <input
+          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white"
+          id="user-search"
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search name or email"
+          value={search}
+        />
+        <label className="sr-only" htmlFor="role-filter">Filter by role</label>
+        <select
+          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white"
+          id="role-filter"
+          onChange={(event) => { setPage(1); setRole(event.target.value as typeof role) }}
+          value={role}
+        >
+          <option value="">All roles</option>
+          <option value="OWNER">Owner</option>
+          <option value="CONTRIBUTOR">Contributor</option>
+          <option value="REVIEWER">Reviewer</option>
+          <option value="ADMIN">Administrator</option>
+        </select>
+        <label className="sr-only" htmlFor="status-filter">Filter by status</label>
+        <select
+          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white"
+          id="status-filter"
+          onChange={(event) => { setPage(1); setStatus(event.target.value as typeof status) }}
+          value={status}
+        >
+          <option value="">All statuses</option>
+          <option value="ACTIVE">Active</option>
+          <option value="INACTIVE">Inactive</option>
+        </select>
+        <button className={primaryButtonClass} type="submit">
+          <Search aria-hidden="true" size={16} />
+          Search
+        </button>
+      </form>
+
+      {actionError && (
+        <p className="mt-4 text-sm text-rose-200" role="alert">{actionError}</p>
+      )}
+
+      <section className="mt-6 overflow-hidden rounded-xl border border-slate-800">
+        {loading ? (
+          <p className="p-6 text-sm text-slate-400">Loading registered users…</p>
+        ) : error ? (
+          <p className="p-6 text-sm text-rose-200" role="alert">{error}</p>
+        ) : users.length === 0 ? (
+          <EmptyState
+            description="No registered users match the current filters."
+            icon={<Users aria-hidden="true" size={22} />}
+            title="No users found"
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-900 text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">User</th>
+                  <th className="px-4 py-3">Roles</th>
+                  <th className="px-4 py-3">Contributor</th>
+                  <th className="px-4 py-3">Registered</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800">
+                {users.map((user) => (
+                  <tr key={user.id} className="bg-slate-950/40">
+                    <td className="px-4 py-4">
+                      <p className="font-medium text-white">{user.fullName}</p>
+                      <p className="mt-1 text-xs text-slate-400">{user.email}</p>
+                    </td>
+                    <td className="px-4 py-4 text-slate-300">
+                      {user.roles.join(', ')}
+                    </td>
+                    <td className="px-4 py-4 text-slate-300">
+                      {user.contributor
+                        ? `${user.contributor.applicationStatus} · ${user.contributor.organizationName}`
+                        : 'Not applicable'}
+                    </td>
+                    <td className="px-4 py-4 text-slate-400">
+                      {new Date(user.createdAt).toLocaleDateString()}
+                    </td>
+                    <td className="px-4 py-4">
+                      <span className={user.isActive ? 'text-emerald-300' : 'text-slate-400'}>
+                        {user.isActive ? 'Active' : 'Inactive'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-4">
+                      <button
+                        className={secondaryButtonClass}
+                        disabled={updatingId === user.id}
+                        onClick={() => void handleActivation(user)}
+                        type="button"
+                      >
+                        {updatingId === user.id
+                          ? 'Saving…'
+                          : user.isActive
+                            ? 'Deactivate'
+                            : 'Activate'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      {!loading && !error && total > 0 && (
+        <div className="mt-4 flex items-center justify-between text-sm text-slate-400">
+          <span>{total} account(s)</span>
+          <div className="flex gap-2">
+            <button
+              className={secondaryButtonClass}
+              disabled={page <= 1}
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              type="button"
+            >
+              Previous
+            </button>
+            <span className="self-center">Page {page} of {totalPages}</span>
+            <button
+              className={secondaryButtonClass}
+              disabled={page >= totalPages}
+              onClick={() => setPage((current) => current + 1)}
+              type="button"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
     </>
   )
 }
 
 export function AuditLogPage() {
+  const [records, setRecords] = useState<AuditRecord[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [submittedSearch, setSubmittedSearch] = useState('')
+  const [action, setAction] = useState('')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [page, setPage] = useState(1)
+  const [totalPages, setTotalPages] = useState(1)
+  const [total, setTotal] = useState(0)
+
+  useEffect(() => {
+    let active = true
+    setLoading(true)
+    setError(null)
+    void listAuditRecords({
+      page,
+      limit: 25,
+      search: submittedSearch || undefined,
+      action: action || undefined,
+      from: from ? new Date(`${from}T00:00:00.000Z`).toISOString() : undefined,
+      to: to ? new Date(`${to}T23:59:59.999Z`).toISOString() : undefined,
+    })
+      .then((result) => {
+        if (!active) return
+        setRecords(result.records)
+        setPage(result.pagination.page)
+        setTotalPages(result.pagination.totalPages)
+        setTotal(result.pagination.total)
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setError(getApiErrorMessage(loadError, 'Unable to load audit records.'))
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [page, submittedSearch, action, from, to])
+
+  function handleSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setPage(1)
+    setSubmittedSearch(search)
+  }
+
   return (
     <>
       <PageHeader
@@ -2062,11 +2372,127 @@ export function AuditLogPage() {
         title="Audit log"
         description="Important system actions will be recorded with actor, target, time, and outcome."
       />
-      <EmptyState
-        description="Audit log queries are not connected yet. No sample audit entries are shown."
-        icon={<CheckCircle2 aria-hidden="true" size={22} />}
-        title="No audit data loaded"
-      />
+      <form
+        className="grid gap-3 rounded-xl border border-slate-800 bg-slate-900/50 p-4 md:grid-cols-[minmax(0,1fr)_200px_150px_150px_auto]"
+        onSubmit={handleSearch}
+      >
+        <input
+          aria-label="Search audit records"
+          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white"
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search action, resource, or actor"
+          value={search}
+        />
+        <select
+          aria-label="Filter by action"
+          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white"
+          onChange={(event) => { setPage(1); setAction(event.target.value) }}
+          value={action}
+        >
+          <option value="">All actions</option>
+          <option value="USER_ACTIVATED">User activated</option>
+          <option value="USER_DEACTIVATED">User deactivated</option>
+          <option value="VEHICLE_REGISTERED">Vehicle registered</option>
+          <option value="VEHICLE_UPDATED">Vehicle updated</option>
+          <option value="CONTRIBUTOR_APPROVED">Contributor approved</option>
+          <option value="CONTRIBUTOR_REJECTED">Contributor rejected</option>
+          <option value="CONTRIBUTOR_SUSPENDED">Contributor suspended</option>
+          <option value="EVENT_APPROVED">Event approved</option>
+          <option value="EVENT_REJECTED">Event rejected</option>
+        </select>
+        <input
+          aria-label="From date"
+          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white"
+          onChange={(event) => { setPage(1); setFrom(event.target.value) }}
+          type="date"
+          value={from}
+        />
+        <input
+          aria-label="To date"
+          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white"
+          onChange={(event) => { setPage(1); setTo(event.target.value) }}
+          type="date"
+          value={to}
+        />
+        <button className={primaryButtonClass} type="submit">
+          <Search aria-hidden="true" size={16} />
+          Search
+        </button>
+      </form>
+
+      <section className="mt-6 overflow-hidden rounded-xl border border-slate-800">
+        {loading ? (
+          <p className="p-6 text-sm text-slate-400">Loading audit records…</p>
+        ) : error ? (
+          <p className="p-6 text-sm text-rose-200" role="alert">{error}</p>
+        ) : records.length === 0 ? (
+          <EmptyState
+            description="No audit records match the current filters."
+            icon={<CheckCircle2 aria-hidden="true" size={22} />}
+            title="No audit data found"
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-900 text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">Date</th>
+                  <th className="px-4 py-3">Actor</th>
+                  <th className="px-4 py-3">Action</th>
+                  <th className="px-4 py-3">Resource</th>
+                  <th className="px-4 py-3">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800">
+                {records.map((record) => (
+                  <tr key={record.id} className="bg-slate-950/40">
+                    <td className="px-4 py-4 text-slate-400">
+                      {new Date(record.createdAt).toLocaleString()}
+                    </td>
+                    <td className="px-4 py-4 text-slate-300">
+                      {record.actor?.fullName ?? 'System'}
+                    </td>
+                    <td className="px-4 py-4 font-medium text-white">
+                      {record.action.replaceAll('_', ' ')}
+                    </td>
+                    <td className="px-4 py-4 text-slate-400">
+                      <span className="block">{record.entityType}</span>
+                      <span className="mt-1 block break-all text-xs">{record.entityId}</span>
+                    </td>
+                    <td className="px-4 py-4 text-slate-300">
+                      {record.status ?? 'Recorded'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      {!loading && !error && total > 0 && (
+        <div className="mt-4 flex items-center justify-between text-sm text-slate-400">
+          <span>{total} record(s)</span>
+          <div className="flex gap-2">
+            <button
+              className={secondaryButtonClass}
+              disabled={page <= 1}
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              type="button"
+            >
+              Previous
+            </button>
+            <span className="self-center">Page {page} of {totalPages}</span>
+            <button
+              className={secondaryButtonClass}
+              disabled={page >= totalPages}
+              onClick={() => setPage((current) => current + 1)}
+              type="button"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
     </>
   )
 }

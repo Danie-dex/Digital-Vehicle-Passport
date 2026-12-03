@@ -60,6 +60,22 @@ test('unknown API routes use the standard not-found error response', async () =>
   assert.equal(body.error.code, 'NOT_FOUND')
 })
 
+test('dashboard and administrator APIs require authentication and authorization', async () => {
+  for (const path of [
+    '/dashboard/statistics',
+    '/admin/users',
+    '/admin/audit',
+  ]) {
+    const response = await fetch(`${apiUrl}${path}`, {
+      headers: { Origin: 'http://localhost:5173' },
+    })
+    const body = await response.json()
+    assert.equal(response.status, 401)
+    assert.equal(body.success, false)
+    assert.equal(body.error.code, 'UNAUTHENTICATED')
+  }
+})
+
 test(
   'registration, login, logout, and role-protected routes use secure account responses',
   { skip: !prisma && 'DATABASE_URL is not configured' },

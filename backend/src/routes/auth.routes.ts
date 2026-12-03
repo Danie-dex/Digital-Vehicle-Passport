@@ -206,10 +206,35 @@ router.patch(
     const user = await database.$transaction(async (transaction) => {
       const existingUser = await transaction.user.findUnique({
         where: { id: userId },
-        select: { id: true },
+        select: {
+          id: true,
+          isActive: true,
+          userRoles: { select: { role: { select: { name: true } } } },
+        },
       })
       if (!existingUser) {
         throw new ApiError(404, 'USER_NOT_FOUND', 'The user was not found.')
+      }
+
+      if (!isActive && existingUser.isActive) {
+        const isAdministrator = existingUser.userRoles.some(
+          ({ role }) => role.name === 'ADMIN',
+        )
+        if (isAdministrator) {
+          const activeAdministratorCount = await transaction.user.count({
+            where: {
+              isActive: true,
+              userRoles: { some: { role: { name: 'ADMIN' } } },
+            },
+          })
+          if (activeAdministratorCount <= 1) {
+            throw new ApiError(
+              409,
+              'LAST_ACTIVE_ADMINISTRATOR',
+              'The last active administrator account cannot be deactivated.',
+            )
+          }
+        }
       }
 
       const updatedUser = await transaction.user.update({

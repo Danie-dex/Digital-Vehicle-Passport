@@ -11,6 +11,8 @@ import eventsRouter from './routes/events.routes.ts'
 import healthRouter from './routes/health.routes.ts'
 import vehiclesRouter from './routes/vehicles.routes.ts'
 import verificationRouter from './routes/verification.routes.ts'
+import dashboardRouter from './routes/dashboard.routes.ts'
+import adminRouter from './routes/admin.routes.ts'
 
 const app = express()
 
@@ -27,6 +29,8 @@ app.use('/api/contributors', contributorsRouter)
 app.use('/api/vehicles', vehiclesRouter)
 app.use('/api', eventsRouter)
 app.use('/api/verify', verificationRouter)
+app.use('/api/dashboard', dashboardRouter)
+app.use('/api/admin', adminRouter)
 
 app.use('/api', notFoundHandler)
 app.use(errorHandler)
