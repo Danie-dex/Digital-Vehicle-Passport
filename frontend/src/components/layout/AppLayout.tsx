@@ -102,10 +102,10 @@ export function AppLayout() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 lg:pl-72">
+    <div className="min-h-screen bg-slate-950 text-slate-100 lg:pl-64">
       <aside
         aria-label="Primary navigation"
-        className={`fixed inset-y-0 left-0 z-40 w-72 border-r border-slate-800 bg-slate-950 px-5 py-5 ${
+        className={`fixed inset-y-0 left-0 z-40 w-64 border-r border-slate-800 bg-slate-950 px-4 py-5 ${
           menuOpen ? 'block' : 'hidden'
         } lg:block`}
       >
@@ -117,7 +117,7 @@ export function AppLayout() {
               onClick={() => setMenuOpen(false)}
               to="/"
             >
-              <span className="grid size-10 place-items-center rounded-xl bg-cyan-300 text-slate-950">
+              <span className="grid size-10 place-items-center rounded-xl bg-primary text-on-primary">
                 <Fingerprint aria-hidden="true" size={22} />
               </span>
               <span>
@@ -207,7 +207,7 @@ export function AppLayout() {
       {menuOpen && (
         <button
           aria-label="Close navigation menu"
-          className="fixed inset-0 z-30 bg-slate-950/70 lg:hidden"
+          className="fixed inset-0 z-30 bg-primary/35 lg:hidden"
           onClick={() => setMenuOpen(false)}
           type="button"
         />
@@ -253,13 +253,6 @@ export function AppLayout() {
         )}
 
         <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
-          <div
-            className="mb-8 rounded-xl border border-amber-300/20 bg-amber-300/5 px-4 py-3 text-sm leading-6 text-amber-100/90"
-            role="note"
-          >
-            Vehicle passports and contributor onboarding are active. Event
-            submission and review screens remain previews.
-          </div>
           <Outlet />
         </main>
 

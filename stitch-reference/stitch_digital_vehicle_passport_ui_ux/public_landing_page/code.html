@@ -1,0 +1,334 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DVPS — Digital Vehicle Passport System</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#10243A',
+        'on-primary': '#FFFFFF',
+        'primary-soft': '#EAF1FF',
+        'on-primary-soft': '#10243A',
+        'secondary': '#24364B',
+        'on-secondary': '#FFFFFF',
+        'accent': '#0D9488',
+        'accent-dark': '#0F766E',
+        'on-accent': '#1D1D1D',
+        'accent-soft': '#E6F7F5',
+        'on-accent-soft': '#003732',
+        'background': '#F5F7FA',
+        'on-background': '#172B3A',
+        'surface': '#FFFFFF',
+        'on-surface': '#172B3A',
+        'surface-subtle': '#EFF1F4',
+        'on-surface-muted': '#5B697D',
+        'border': '#E0E3E6',
+        'border-strong': '#C4C7CA',
+        'success': '#12883E',
+        'success-soft': '#DCFCE7',
+        'on-success-soft': '#14532D',
+        'warning': '#B36205',
+        'warning-soft': '#FEF3C7',
+        'on-warning-soft': '#78350F',
+        'danger': '#DC2626',
+        'danger-soft': '#FEE2E2',
+        'on-danger-soft': '#7F1D1D',
+        'info': '#2563EB',
+        'info-soft': '#DBEAFE',
+        'on-info-soft': '#1E3A8A',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '52px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Public Navigation Header -->
+    <header class="sticky top-0 z-30 bg-surface border-b border-border">
+      <div class="max-w-7xl mx-auto px-gutter-md lg:px-gutter-xl h-16 flex items-center justify-between gap-gutter-md">
+        <a href="LandingPage.html" class="flex items-center gap-gutter-sm text-primary">
+          <span class="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">verified_user</span>
+          </span>
+          <div class="flex flex-col">
+            <span class="font-headline text-title-md text-primary leading-tight" data-design-text-token="title-md">DVPS</span>
+            <span class="hidden sm:block font-label text-label-sm text-on-surface-muted leading-none" data-design-text-token="label-sm">Vehicle Passport Registry</span>
+          </div>
+        </a>
+
+        <nav aria-label="Public navigation" class="hidden md:flex items-center gap-gutter-lg">
+          <a href="LandingPage.html" class="font-label text-label-lg text-primary border-b-2 border-accent-dark py-5" data-design-text-token="label-lg">Home</a>
+          <a href="#about-platform" class="font-label text-label-lg text-on-surface-muted hover:text-primary transition-colors duration-state-change" data-design-text-token="label-lg">About the Platform</a>
+          <a href="../how-it-works/HowItWorks.html" class="font-label text-label-lg text-on-surface-muted hover:text-primary transition-colors duration-state-change" data-design-text-token="label-lg">How It Works</a>
+          <a href="../public-verification/PublicVerification.html" class="font-label text-label-lg text-on-surface-muted hover:text-primary transition-colors duration-state-change" data-design-text-token="label-lg">Verify Vehicle</a>
+        </nav>
+
+        <div class="flex items-center gap-gutter-sm shrink-0">
+          <a href="../login/Login.html" class="inline-flex items-center justify-center px-3 py-2 rounded-md bg-surface text-on-surface border border-border-strong hover:bg-surface-subtle transition-colors duration-state-change">
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Login</span>
+          </a>
+          <a href="../register/Register.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center px-3.5 py-2 rounded-md bg-primary text-on-primary hover:bg-secondary transition-colors duration-state-change">
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Get Started</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1">
+      <!-- Hero Section -->
+      <section class="bg-surface border-b border-border py-section">
+        <div class="max-w-7xl mx-auto px-gutter-md lg:px-gutter-xl grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
+          <div class="lg:col-span-6 flex flex-col gap-gutter-lg">
+            <div class="inline-flex items-center gap-2 self-start px-3 py-1 rounded-full bg-accent-soft text-on-accent-soft">
+              <span class="material-symbols-outlined text-body-md" aria-hidden="true">shield</span>
+              <span class="font-label text-label-md" data-design-text-token="label-md">Tamper-Evident Vehicle Lifecycle Registry</span>
+            </div>
+
+            <h1 class="font-display text-display-lg-mobile lg:text-display-lg text-primary text-balance" data-design-text-token="display-lg">
+              Every Vehicle Has a Story. Make Its History Verifiable.
+            </h1>
+
+            <p class="font-body text-body-lg text-on-surface-muted max-w-prose text-pretty" data-design-text-token="body-lg">
+              A secure digital vehicle passport that brings vehicle history, maintenance records, inspections and ownership-status events into one trusted and traceable record.
+            </p>
+
+            <div class="flex flex-wrap items-center gap-gutter-md">
+              <a href="../public-verification/PublicVerification.html" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-md bg-primary text-on-primary hover:bg-secondary transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-title-lg" aria-hidden="true">qr_code_scanner</span>
+                <span class="font-label text-label-lg" data-design-text-token="label-lg">Verify a Vehicle</span>
+              </a>
+              <a href="../register/Register.html" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-md bg-surface text-on-surface border border-border-strong hover:bg-surface-subtle transition-colors duration-state-change">
+                <span class="font-label text-label-lg" data-design-text-token="label-lg">Get Started</span>
+              </a>
+            </div>
+
+            <!-- Quick VIN Lookup Bar -->
+            <form action="../public-passport-result/PublicPassportResult.html" method="get" class="mt-2 p-gutter-md rounded-lg bg-background border border-border flex flex-col sm:flex-row gap-gutter-sm">
+              <div class="relative flex-1 flex items-center">
+                <span class="material-symbols-outlined absolute left-3 text-on-surface-muted text-title-lg pointer-events-none" aria-hidden="true">search</span>
+                <input type="text" name="vin" value="JTDBR32E720123456" aria-label="Quick VIN lookup" placeholder="Enter 17-character VIN (e.g. JTDBR32E720123456)" class="w-full rounded-md border border-border-strong bg-surface pl-10 pr-3 py-2.5 font-mono text-mono-md text-on-surface placeholder:text-on-surface-muted focus:border-accent-dark focus:ring-2 focus:ring-accent-soft focus:outline-none uppercase">
+              </div>
+              <button type="submit" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-accent-dark text-on-primary hover:bg-primary transition-colors duration-state-change">
+                <span class="font-label text-label-lg" data-design-text-token="label-lg">Check VIN</span>
+              </button>
+            </form>
+          </div>
+
+          <div class="lg:col-span-6">
+            <div class="relative rounded-xl border border-border bg-background p-gutter-md">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrCdzT6cOwIes_Rziz6GItbNRP4SH_UsPCFOyVP2J8bqQT1_ZIDuJc49C_1TgV9aKUrQXtbtkn33iDY_3ZqlYVNKjE_A4E8f5zDQ9yka5-pDkrw2Jx0GD8xjIP29CSRVl0v-VPrmJ6UjgWe_B16X8dJ9VVhMy7xcVS0CckNpR6sek0HannvkIY97OgfSUaYVr-2_P-TwevHbGaZBGqC18Bb6daEbe1BJJr46jU-CmlMeA_ekke516xGFtcmjF8pObXg" alt="Modern silver sedan in a bright automotive inspection studio" class="w-full h-72 sm:h-80 object-cover rounded-lg">
+              <!-- Embedded Digital Passport Summary Preview -->
+              <div class="mt-gutter-md bg-surface border border-border rounded-lg p-gutter-md flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
+                <div class="flex flex-col gap-1">
+                  <div class="flex items-center gap-2">
+                    <span class="font-title text-title-md text-primary" data-design-text-token="title-md">2020 Toyota Corolla</span>
+                    <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-success-soft text-on-success-soft font-label text-label-sm" data-design-text-token="label-sm">
+                      <span class="material-symbols-outlined text-body-sm" aria-hidden="true">verified</span>
+                      MATCH
+                    </span>
+                  </div>
+                  <span class="font-mono text-mono-sm text-on-surface-muted" data-design-text-token="mono-sm">VIN: JTDBR32E720123456 · 5 Approved Events</span>
+                </div>
+                <a href="../public-passport-result/PublicPassportResult.html" class="inline-flex items-center gap-1.5 font-label text-label-md text-accent-dark hover:text-primary">
+                  <span data-design-text-token="label-md">Inspect Passport</span>
+                  <span class="material-symbols-outlined text-body-md" aria-hidden="true">arrow_forward</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- About the Platform & Trust Distinction -->
+      <section id="about-platform" class="py-section">
+        <div class="max-w-7xl mx-auto px-gutter-md lg:px-gutter-xl flex flex-col gap-gutter-xl">
+          <div class="max-w-2xl flex flex-col gap-gutter-sm">
+            <h2 class="font-headline text-headline-lg text-primary" data-design-text-token="headline-lg">Built for Institutional Trust and Privacy</h2>
+            <p class="font-body text-body-lg text-on-surface-muted" data-design-text-token="body-lg">
+              DVPS separates private off-chain vehicle records from public cryptographic integrity proofs. Personal owner details and supporting documents never touch the blockchain.
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch">
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-border rounded-lg p-6 h-full flex flex-col gap-3">
+              <div class="w-10 h-10 rounded-md bg-primary-soft text-on-primary-soft flex items-center justify-center">
+                <span class="material-symbols-outlined" aria-hidden="true">timeline</span>
+              </div>
+              <h3 class="font-title text-title-lg text-primary" data-design-text-token="title-lg">Lifecycle Event Tracking</h3>
+              <p class="font-body text-body-md text-on-surface-muted" data-design-text-token="body-md">
+                Organize registration, maintenance, mileage readings, inspections, and ownership-status records in an immutable chronological timeline.
+              </p>
+            </article>
+
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-border rounded-lg p-6 h-full flex flex-col gap-3">
+              <div class="w-10 h-10 rounded-md bg-accent-soft text-on-accent-soft flex items-center justify-center">
+                <span class="material-symbols-outlined" aria-hidden="true">link</span>
+              </div>
+              <h3 class="font-title text-title-lg text-primary" data-design-text-token="title-lg">Blockchain-Backed Integrity</h3>
+              <p class="font-body text-body-md text-on-surface-muted" data-design-text-token="body-md">
+                Approved records are hashed and anchored on-chain. A hash match confirms tamper-evident integrity against the anchored version.
+              </p>
+            </article>
+
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-surface border border-border rounded-lg p-6 h-full flex flex-col gap-3">
+              <div class="w-10 h-10 rounded-md bg-info-soft text-on-info-soft flex items-center justify-center">
+                <span class="material-symbols-outlined" aria-hidden="true">qr_code_2</span>
+              </div>
+              <h3 class="font-title text-title-lg text-primary" data-design-text-token="title-lg">Privacy-Filtered Public Lookup</h3>
+              <p class="font-body text-body-md text-on-surface-muted" data-design-text-token="body-md">
+                Visitors can verify any vehicle via VIN or QR passport link without exposing owner names, private identifiers, or uploaded evidence.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- How It Works Summary -->
+      <section class="bg-surface border-y border-border py-section">
+        <div class="max-w-7xl mx-auto px-gutter-md lg:px-gutter-xl flex flex-col gap-gutter-xl">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-gutter-md">
+            <div class="max-w-2xl flex flex-col gap-gutter-sm">
+              <h2 class="font-headline text-headline-lg text-primary" data-design-text-token="headline-lg">How the Digital Vehicle Passport Works</h2>
+              <p class="font-body text-body-md text-on-surface-muted" data-design-text-token="body-md">
+                Four structured stages from vehicle registration to public cryptographic verification.
+              </p>
+            </div>
+            <a href="../how-it-works/HowItWorks.html" class="inline-flex items-center gap-1.5 font-label text-label-lg text-accent-dark hover:text-primary">
+              <span data-design-text-token="label-lg">View Full Architecture</span>
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
+            </a>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+            <div class="p-5 rounded-lg bg-background border border-border flex flex-col gap-2">
+              <span class="font-mono text-mono-sm text-accent-dark" data-design-text-token="mono-sm">STEP 1</span>
+              <h3 class="font-title text-title-md text-primary" data-design-text-token="title-md">VIN Registration</h3>
+              <p class="font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">Owner links a vehicle by its 17-character VIN to establish its digital passport.</p>
+            </div>
+            <div class="p-5 rounded-lg bg-background border border-border flex flex-col gap-2">
+              <span class="font-mono text-mono-sm text-accent-dark" data-design-text-token="mono-sm">STEP 2</span>
+              <h3 class="font-title text-title-md text-primary" data-design-text-token="title-md">Authorized Submissions</h3>
+              <p class="font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">Approved service centers and owners submit events with private supporting evidence.</p>
+            </div>
+            <div class="p-5 rounded-lg bg-background border border-border flex flex-col gap-2">
+              <span class="font-mono text-mono-sm text-accent-dark" data-design-text-token="mono-sm">STEP 3</span>
+              <h3 class="font-title text-title-md text-primary" data-design-text-token="title-md">Human Review</h3>
+              <p class="font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">Reviewers inspect evidence, check mileage consistency, and approve or reject records.</p>
+            </div>
+            <div class="p-5 rounded-lg bg-background border border-border flex flex-col gap-2">
+              <span class="font-mono text-mono-sm text-accent-dark" data-design-text-token="mono-sm">STEP 4</span>
+              <h3 class="font-title text-title-md text-primary" data-design-text-token="title-md">Hash Anchoring</h3>
+              <p class="font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">Approved record hashes are anchored on-chain for public integrity verification.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Call to Action -->
+      <section class="py-section">
+        <div class="max-w-7xl mx-auto px-gutter-md lg:px-gutter-xl">
+          <div class="rounded-xl bg-primary text-on-primary p-8 lg:p-12 flex flex-col lg:flex-row lg:items-center justify-between gap-gutter-lg">
+            <div class="max-w-2xl flex flex-col gap-gutter-sm">
+              <h2 class="font-headline text-headline-lg text-on-primary" data-design-text-token="headline-lg">Verify a Vehicle Passport Before You Decide</h2>
+              <p class="font-body text-body-md text-primary-soft" data-design-text-token="body-md">
+                No account or cryptocurrency wallet required. Search by VIN or scan a passport QR code to inspect approved history and blockchain integrity.
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-gutter-md">
+              <a href="../public-verification/PublicVerification.html" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-md bg-surface text-primary hover:bg-primary-soft transition-colors duration-state-change">
+                <span class="font-label text-label-lg" data-design-text-token="label-lg">Verify a Vehicle</span>
+              </a>
+              <a href="../register/Register.html" class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-md border border-primary-soft text-on-primary hover:bg-secondary transition-colors duration-state-change">
+                <span class="font-label text-label-lg" data-design-text-token="label-lg">Create Owner Account</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-surface border-t border-border py-8">
+      <div class="max-w-7xl mx-auto px-gutter-md lg:px-gutter-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-gutter-md">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="material-symbols-outlined text-primary" aria-hidden="true">verified_user</span>
+          <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Digital Vehicle Passport System (DVPS)</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-gutter-lg">
+          <a href="../how-it-works/HowItWorks.html" class="font-body text-body-sm text-on-surface-muted hover:text-primary" data-design-text-token="body-sm">How It Works</a>
+          <a href="../public-verification/PublicVerification.html" class="font-body text-body-sm text-on-surface-muted hover:text-primary" data-design-text-token="body-sm">Verify Vehicle</a>
+          <a href="../login/Login.html" class="font-body text-body-sm text-on-surface-muted hover:text-primary" data-design-text-token="body-sm">Portal Login</a>
+          <span class="font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">registry-support@dvps.local</span>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+
+</body></html>

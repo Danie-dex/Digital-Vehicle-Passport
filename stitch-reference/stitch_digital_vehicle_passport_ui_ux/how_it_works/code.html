@@ -1,0 +1,267 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>How It Works — DVPS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#10243A',
+        'on-primary': '#FFFFFF',
+        'primary-soft': '#EAF1FF',
+        'on-primary-soft': '#10243A',
+        'secondary': '#24364B',
+        'on-secondary': '#FFFFFF',
+        'accent': '#0D9488',
+        'accent-dark': '#0F766E',
+        'on-accent': '#1D1D1D',
+        'accent-soft': '#E6F7F5',
+        'on-accent-soft': '#003732',
+        'background': '#F5F7FA',
+        'on-background': '#172B3A',
+        'surface': '#FFFFFF',
+        'on-surface': '#172B3A',
+        'surface-subtle': '#EFF1F4',
+        'on-surface-muted': '#5B697D',
+        'border': '#E0E3E6',
+        'border-strong': '#C4C7CA',
+        'success': '#12883E',
+        'success-soft': '#DCFCE7',
+        'on-success-soft': '#14532D',
+        'warning': '#B36205',
+        'warning-soft': '#FEF3C7',
+        'on-warning-soft': '#78350F',
+        'danger': '#DC2626',
+        'danger-soft': '#FEE2E2',
+        'on-danger-soft': '#7F1D1D',
+        'info': '#2563EB',
+        'info-soft': '#DBEAFE',
+        'on-info-soft': '#1E3A8A',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '52px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Public Navigation Header -->
+    <header class="sticky top-0 z-30 bg-surface border-b border-border">
+      <div class="max-w-7xl mx-auto px-gutter-md lg:px-gutter-xl h-16 flex items-center justify-between gap-gutter-md">
+        <a href="../landing-page/LandingPage.html" class="flex items-center gap-gutter-sm text-primary">
+          <span class="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">verified_user</span>
+          </span>
+          <div class="flex flex-col">
+            <span class="font-headline text-title-md text-primary leading-tight" data-design-text-token="title-md">DVPS</span>
+            <span class="font-label text-label-sm text-on-surface-muted leading-none" data-design-text-token="label-sm">Vehicle Passport Registry</span>
+          </div>
+        </a>
+
+        <nav aria-label="Public navigation" class="hidden md:flex items-center gap-gutter-lg">
+          <a href="../landing-page/LandingPage.html" class="font-label text-label-lg text-on-surface-muted hover:text-primary transition-colors duration-state-change" data-design-text-token="label-lg">Home</a>
+          <a href="../landing-page/LandingPage.html#about-platform" class="font-label text-label-lg text-on-surface-muted hover:text-primary transition-colors duration-state-change" data-design-text-token="label-lg">About the Platform</a>
+          <a href="HowItWorks.html" class="font-label text-label-lg text-primary border-b-2 border-accent-dark py-5" data-design-text-token="label-lg">How It Works</a>
+          <a href="../public-verification/PublicVerification.html" class="font-label text-label-lg text-on-surface-muted hover:text-primary transition-colors duration-state-change" data-design-text-token="label-lg">Verify Vehicle</a>
+        </nav>
+
+        <div class="flex items-center gap-gutter-sm">
+          <a href="../login/Login.html" class="inline-flex items-center justify-center px-3.5 py-2 rounded-md bg-surface text-on-surface border border-border-strong hover:bg-surface-subtle transition-colors duration-state-change">
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Login</span>
+          </a>
+          <a href="../register/Register.html" class="inline-flex items-center justify-center px-4 py-2 rounded-md bg-primary text-on-primary hover:bg-secondary transition-colors duration-state-change">
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Get Started</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 py-section">
+      <div class="max-w-5xl mx-auto px-gutter-md lg:px-gutter-xl flex flex-col gap-gutter-xl">
+        <div class="flex flex-col gap-gutter-sm">
+          <h1 class="font-headline text-headline-lg text-primary" data-design-text-token="headline-lg">How the Digital Vehicle Passport Works</h1>
+          <p class="font-body text-body-lg text-on-surface-muted max-w-prose" data-design-text-token="body-lg">
+            DVPS combines structured off-chain vehicle record management with cryptographic blockchain anchoring to make vehicle histories traceable and tamper-evident.
+          </p>
+        </div>
+
+        <!-- 5-Step Numbered Process -->
+        <section class="flex flex-col gap-gutter-md">
+          <article class="bg-surface border border-border rounded-lg p-6 flex flex-col sm:flex-row gap-gutter-md items-start">
+            <div class="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center shrink-0 font-mono text-mono-md">1</div>
+            <div class="flex flex-col gap-1">
+              <h2 class="font-title text-title-lg text-primary" data-design-text-token="title-lg">Owner Registers Vehicle by VIN</h2>
+              <p class="font-body text-body-md text-on-surface-muted" data-design-text-token="body-md">
+                A vehicle owner creates an account and registers their vehicle using its 17-character Vehicle Identification Number (VIN), establishing a unique Digital Vehicle Passport.
+              </p>
+            </div>
+          </article>
+
+          <article class="bg-surface border border-border rounded-lg p-6 flex flex-col sm:flex-row gap-gutter-md items-start">
+            <div class="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center shrink-0 font-mono text-mono-md">2</div>
+            <div class="flex flex-col gap-1">
+              <h2 class="font-title text-title-lg text-primary" data-design-text-token="title-lg">Authorized Contributors Submit Records</h2>
+              <p class="font-body text-body-md text-on-surface-muted" data-design-text-token="body-md">
+                Approved maintenance providers, inspection centers, and owners submit lifecycle events (maintenance, mileage readings, inspections, ownership status) with private supporting evidence.
+              </p>
+            </div>
+          </article>
+
+          <article class="bg-surface border border-border rounded-lg p-6 flex flex-col sm:flex-row gap-gutter-md items-start">
+            <div class="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center shrink-0 font-mono text-mono-md">3</div>
+            <div class="flex flex-col gap-1">
+              <h2 class="font-title text-title-lg text-primary" data-design-text-token="title-lg">Reviewers Assess Evidence &amp; Mileage</h2>
+              <p class="font-body text-body-md text-on-surface-muted" data-design-text-token="body-md">
+                Independent reviewers inspect uploaded documents, compare historical mileage readings, and either approve or reject submissions with a mandatory reason.
+              </p>
+            </div>
+          </article>
+
+          <article class="bg-surface border border-border rounded-lg p-6 flex flex-col sm:flex-row gap-gutter-md items-start">
+            <div class="w-10 h-10 rounded-full bg-accent-dark text-on-primary flex items-center justify-center shrink-0 font-mono text-mono-md">4</div>
+            <div class="flex flex-col gap-1">
+              <h2 class="font-title text-title-lg text-primary" data-design-text-token="title-lg">Approved Records Are Hashed &amp; Anchored</h2>
+              <p class="font-body text-body-md text-on-surface-muted" data-design-text-token="body-md">
+                Once approved, the backend anchoring service computes a cryptographic hash of the canonical record and anchors only that hash and minimal reference on the blockchain.
+              </p>
+            </div>
+          </article>
+
+          <article class="bg-surface border border-border rounded-lg p-6 flex flex-col sm:flex-row gap-gutter-md items-start">
+            <div class="w-10 h-10 rounded-full bg-accent-dark text-on-primary flex items-center justify-center shrink-0 font-mono text-mono-md">5</div>
+            <div class="flex flex-col gap-1">
+              <h2 class="font-title text-title-lg text-primary" data-design-text-token="title-lg">Public Verification via VIN or QR Code</h2>
+              <p class="font-body text-body-md text-on-surface-muted" data-design-text-token="body-md">
+                Anyone can look up a vehicle&#39;s public passport to view approved event summaries and verify that each anchored record&#39;s recomputed hash matches the blockchain.
+              </p>
+            </div>
+          </article>
+        </section>
+
+        <!-- Crucial Integrity vs Factual Truth Callout -->
+        <aside class="rounded-lg bg-info-soft border border-info p-6 flex flex-col sm:flex-row gap-gutter-md items-start">
+          <span class="material-symbols-outlined text-on-info-soft text-headline-md shrink-0" aria-hidden="true">info</span>
+          <div class="flex flex-col gap-1">
+            <h2 class="font-title text-title-md text-on-info-soft" data-design-text-token="title-md">What Blockchain Anchoring Proves — and What It Does Not</h2>
+            <p class="font-body text-body-md text-on-info-soft" data-design-text-token="body-md">
+              A <strong>MATCH</strong> result confirms that a record&#39;s cryptographic integrity matches its anchored version and has not been silently altered since anchoring. It does <strong>not</strong> independently prove that the original off-chain information was factually true, nor does DVPS issue official government vehicle certificates.
+            </p>
+          </div>
+        </aside>
+
+        <!-- Off-chain vs On-chain Comparison -->
+        <section class="grid grid-cols-1 md:grid-cols-2 gap-gutter-lg">
+          <div class="bg-surface border border-border rounded-lg p-6 flex flex-col gap-3">
+            <div class="flex items-center gap-2 text-primary">
+              <span class="material-symbols-outlined" aria-hidden="true">dns</span>
+              <h3 class="font-title text-title-md" data-design-text-token="title-md">Stored Off-Chain (Private Registry)</h3>
+            </div>
+            <ul class="flex flex-col gap-2 font-body text-body-md text-on-surface-muted">
+              <li class="flex items-center gap-2"><span class="material-symbols-outlined text-body-md text-primary" aria-hidden="true">check</span> Owner identity and contact details</li>
+              <li class="flex items-center gap-2"><span class="material-symbols-outlined text-body-md text-primary" aria-hidden="true">check</span> Registration &amp; engine numbers</li>
+              <li class="flex items-center gap-2"><span class="material-symbols-outlined text-body-md text-primary" aria-hidden="true">check</span> Uploaded invoices, PDFs, and inspection photos</li>
+              <li class="flex items-center gap-2"><span class="material-symbols-outlined text-body-md text-primary" aria-hidden="true">check</span> Internal reviewer notes and rejection reasons</li>
+            </ul>
+          </div>
+
+          <div class="bg-surface border border-border rounded-lg p-6 flex flex-col gap-3">
+            <div class="flex items-center gap-2 text-accent-dark">
+              <span class="material-symbols-outlined" aria-hidden="true">hub</span>
+              <h3 class="font-title text-title-md" data-design-text-token="title-md">Anchored On-Chain (Integrity Proof)</h3>
+            </div>
+            <ul class="flex flex-col gap-2 font-body text-body-md text-on-surface-muted">
+              <li class="flex items-center gap-2"><span class="material-symbols-outlined text-body-md text-accent-dark" aria-hidden="true">check</span> SHA-256 cryptographic hash of approved event</li>
+              <li class="flex items-center gap-2"><span class="material-symbols-outlined text-body-md text-accent-dark" aria-hidden="true">check</span> Minimal non-personal event reference ID</li>
+              <li class="flex items-center gap-2"><span class="material-symbols-outlined text-body-md text-accent-dark" aria-hidden="true">check</span> Anchoring timestamp &amp; block confirmation</li>
+              <li class="flex items-center gap-2"><span class="material-symbols-outlined text-body-md text-accent-dark" aria-hidden="true">check</span> No cryptocurrency wallets or gas fees for users</li>
+            </ul>
+          </div>
+        </section>
+
+        <div class="flex justify-end">
+          <a href="../public-verification/PublicVerification.html" class="inline-flex items-center gap-2 px-5 py-3 rounded-md bg-primary text-on-primary hover:bg-secondary transition-colors duration-state-change">
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Try Public Vehicle Verification</span>
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_forward</span>
+          </a>
+        </div>
+      </div>
+    </main>
+
+    <footer class="bg-surface border-t border-border py-8">
+      <div class="max-w-7xl mx-auto px-gutter-md lg:px-gutter-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-gutter-md">
+        <span class="font-label text-label-md text-on-surface-muted" data-design-text-token="label-md">Digital Vehicle Passport System (DVPS)</span>
+        <div class="flex flex-wrap items-center gap-gutter-lg">
+          <a href="../landing-page/LandingPage.html" class="font-body text-body-sm text-on-surface-muted hover:text-primary" data-design-text-token="body-sm">Home</a>
+          <a href="../public-verification/PublicVerification.html" class="font-body text-body-sm text-on-surface-muted hover:text-primary" data-design-text-token="body-sm">Verify Vehicle</a>
+          <a href="../login/Login.html" class="font-body text-body-sm text-on-surface-muted hover:text-primary" data-design-text-token="body-sm">Login</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+
+</body></html>

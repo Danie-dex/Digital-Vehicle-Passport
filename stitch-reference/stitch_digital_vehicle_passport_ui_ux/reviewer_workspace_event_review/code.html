@@ -1,0 +1,242 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reviewer Workspace &amp; Event Review — DVPS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#10243A',
+        'on-primary': '#FFFFFF',
+        'primary-soft': '#EAF1FF',
+        'on-primary-soft': '#10243A',
+        'secondary': '#24364B',
+        'on-secondary': '#FFFFFF',
+        'accent': '#0D9488',
+        'accent-dark': '#0F766E',
+        'on-accent': '#1D1D1D',
+        'accent-soft': '#E6F7F5',
+        'on-accent-soft': '#003732',
+        'background': '#F5F7FA',
+        'on-background': '#172B3A',
+        'surface': '#FFFFFF',
+        'on-surface': '#172B3A',
+        'surface-subtle': '#EFF1F4',
+        'on-surface-muted': '#5B697D',
+        'border': '#E0E3E6',
+        'border-strong': '#C4C7CA',
+        'success': '#12883E',
+        'success-soft': '#DCFCE7',
+        'on-success-soft': '#14532D',
+        'warning': '#B36205',
+        'warning-soft': '#FEF3C7',
+        'on-warning-soft': '#78350F',
+        'danger': '#DC2626',
+        'danger-soft': '#FEE2E2',
+        'on-danger-soft': '#7F1D1D',
+        'info': '#2563EB',
+        'info-soft': '#DBEAFE',
+        'on-info-soft': '#1E3A8A',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '52px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Left Role-Aware Sidebar (REVIEWER) -->
+    <aside class="w-64 bg-primary text-on-primary min-h-[1024px] shrink-0 hidden lg:flex flex-col justify-between border-r border-secondary" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="p-gutter-md flex flex-col gap-gutter-lg">
+        <a href="../landing-page/LandingPage.html" class="flex items-center gap-gutter-sm px-2 py-1">
+          <span class="w-8 h-8 rounded-md bg-accent text-on-accent flex items-center justify-center">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">verified_user</span>
+          </span>
+          <div class="flex flex-col">
+            <span class="font-headline text-title-md text-on-primary leading-tight" data-design-text-token="title-md">DVPS</span>
+            <span class="font-label text-label-sm text-primary-soft leading-none" data-design-text-token="label-sm">Reviewer Workspace</span>
+          </div>
+        </a>
+
+        <nav aria-label="Reviewer navigation" class="flex flex-col gap-1">
+          <a href="EventReviewDetails.html" class="flex items-center gap-3 px-3 py-2.5 rounded-md bg-secondary text-on-primary font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">rate_review</span>
+            <span data-design-text-token="label-lg">Review Queue</span>
+          </a>
+        </nav>
+      </div>
+      <div class="p-gutter-md border-t border-secondary">
+        <a href="../owner-dashboard/OwnerDashboard.html" class="block px-2 py-1.5 rounded bg-secondary text-primary-soft hover:text-on-primary text-center font-label text-label-sm">Switch Role</a>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="h-16 bg-surface border-b border-border px-gutter-md lg:px-gutter-lg flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <span class="font-label text-label-md text-on-surface-muted">Reviewer Workspace /</span>
+          <span class="font-label text-label-lg text-primary">Submission #EVT-209</span>
+        </div>
+        <span class="px-2.5 py-1 rounded-full bg-warning-soft text-on-warning-soft font-label text-label-md">Pending Review</span>
+      </header>
+
+      <main class="flex-1 p-gutter-md lg:p-gutter-lg max-w-7xl w-full mx-auto flex flex-col gap-gutter-lg">
+        <!-- Mileage Anomaly Alert Banner -->
+        <aside class="rounded-lg bg-warning-soft border border-warning p-4 flex items-start gap-3">
+          <span class="material-symbols-outlined text-on-warning-soft text-title-lg shrink-0" aria-hidden="true">warning</span>
+          <div class="flex flex-col gap-0.5">
+            <h2 class="font-title text-title-md text-on-warning-soft" data-design-text-token="title-md">Mileage Anomaly Alert — Human Review Required</h2>
+            <p class="font-body text-body-sm text-on-warning-soft" data-design-text-token="body-sm">
+              Submitted reading (<strong>61,400 km</strong>) is lower than the previously approved reading (<strong>64,890 km</strong> on 2026-12-01). This alert requires manual evidence inspection and is not automatic proof of fraud.
+            </p>
+          </div>
+        </aside>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg">
+          <!-- Left: Submission & Evidence -->
+          <div class="lg:col-span-7 flex flex-col gap-gutter-lg">
+            <section class="bg-surface border border-border rounded-xl p-6 flex flex-col gap-4">
+              <h1 class="font-title text-title-lg text-primary" data-design-text-token="title-lg">Submitted Event Details</h1>
+              <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-body-sm">
+                <div><dt class="text-on-surface-muted">Vehicle</dt><dd class="font-medium text-on-surface">2020 Toyota Corolla (Silver)</dd></div>
+                <div><dt class="text-on-surface-muted">VIN</dt><dd class="font-mono text-on-surface">JTDBR32E720123456</dd></div>
+                <div><dt class="text-on-surface-muted">Event Category</dt><dd class="font-medium text-on-surface">Maintenance</dd></div>
+                <div><dt class="text-on-surface-muted">Submitted By</dt><dd class="font-medium text-on-surface">Apex Auto Care (Approved Contributor)</dd></div>
+                <div><dt class="text-on-surface-muted">Event Date</dt><dd class="font-medium text-on-surface tabular-nums">2026-12-06</dd></div>
+                <div><dt class="text-on-surface-muted">Submitted Mileage</dt><dd class="font-medium text-warning tabular-nums">61,400 km (Previous: 64,890 km)</dd></div>
+              </dl>
+              <div class="pt-3 border-t border-border">
+                <p class="font-label text-label-md text-on-surface-muted mb-1">Description</p>
+                <p class="font-body text-body-md text-on-surface">Front brake pad and rotor replacement completed. Test drive verified.</p>
+              </div>
+            </section>
+
+            <!-- Supporting Evidence Viewer -->
+            <section class="bg-surface border border-border rounded-xl p-6 flex flex-col gap-4">
+              <div class="flex items-center justify-between">
+                <h2 class="font-title text-title-lg text-primary" data-design-text-token="title-lg">Supporting Evidence (Authorized Access)</h2>
+                <span class="font-mono text-mono-sm text-on-surface-muted">invoice_brake_svc.jpg</span>
+              </div>
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrA0Ee_eo1o19oEWhY8_LU74JMQDKTQvKSe2S1kyrW3--czqrrZZ4NixfhxjDMwsMt_D_D_1XAFrFFsOm8cRySG-4W-bC3j-YtHv5EKJY2Ar8-I_D97AO-ONlB1-idwEdHLe_mJHDezIZMhdWxhhRBdArzDQzAQtZ4qzsdCphS0sUyKugsY1Kk8Y7-9FAzxfwWpKA5r70RIesKDEJirbRAbslR7bYh7E83GfSUI0_mWYa4fLfyKkkIuhN0dH_iwyKpBIeA" alt="Uploaded automotive service invoice and inspection form" class="w-full h-64 object-cover rounded-lg border border-border">
+            </section>
+          </div>
+
+          <!-- Right: Review Decision & Anchoring Panel -->
+          <div class="lg:col-span-5 flex flex-col gap-gutter-lg">
+            <section class="bg-surface border border-border rounded-xl p-6 flex flex-col gap-4">
+              <h2 class="font-title text-title-lg text-primary" data-design-text-token="title-lg">Review Decision</h2>
+              <p class="font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">
+                Approving marks the record as Approved off-chain. Rejecting requires a mandatory reason visible to the submitter.
+              </p>
+
+              <label class="flex flex-col gap-1.5">
+                <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Rejection Reason (Required if rejecting)</span>
+                <textarea id="reject-reason" rows="3" placeholder="e.g. Submitted odometer reading (61,400 km) conflicts with prior approved service record (64,890 km). Please verify invoice and resubmit." class="w-full rounded-md border border-border-strong bg-surface px-3 py-2 font-body text-body-sm text-on-surface focus:border-accent-dark focus:ring-2 focus:ring-accent-soft focus:outline-none"></textarea>
+              </label>
+
+              <div id="decision-feedback" class="hidden p-3 rounded-md bg-info-soft text-on-info-soft font-body text-body-sm"></div>
+
+              <div class="flex items-center gap-3 pt-2">
+                <button type="button" onclick="setDecision(&#39;approved&#39;)" class="flex-1 px-4 py-2.5 rounded-md bg-primary text-on-primary font-label text-label-lg hover:bg-secondary">Approve Record</button>
+                <button type="button" onclick="setDecision(&#39;rejected&#39;)" class="flex-1 px-4 py-2.5 rounded-md bg-danger text-on-primary font-label text-label-lg hover:opacity-90">Reject</button>
+              </div>
+            </section>
+
+            <!-- Blockchain Anchoring Status Card -->
+            <section class="bg-surface border border-border rounded-xl p-6 flex flex-col gap-3">
+              <div class="flex items-center justify-between">
+                <h2 class="font-title text-title-md text-primary" data-design-text-token="title-md">Blockchain Anchoring Queue</h2>
+                <span class="px-2.5 py-0.5 rounded-full bg-info-soft text-on-info-soft font-label text-label-sm">1 Ready</span>
+              </div>
+              <p class="font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">Event #EVT-204 (60,000 km Service) is Approved and awaiting backend hash anchoring.</p>
+              <button type="button" onclick="this.textContent=&#39;Anchor Pending...&#39;; this.disabled=true;" class="w-full px-4 py-2 rounded-md bg-accent-dark text-on-primary font-label text-label-md hover:bg-primary">Initiate Blockchain Anchor</button>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    function setDecision(type) {
+      const box = document.getElementById('decision-feedback');
+      const reason = document.getElementById('reject-reason').value.trim();
+      box.classList.remove('hidden', 'bg-danger-soft', 'text-on-danger-soft', 'bg-success-soft', 'text-on-success-soft');
+      if (type === 'rejected' && !reason) {
+        box.classList.add('bg-danger-soft', 'text-on-danger-soft');
+        box.textContent = 'A rejection reason is mandatory before rejecting this submission.';
+        return;
+      }
+      box.classList.add('bg-success-soft', 'text-on-success-soft');
+      box.textContent = type === 'approved'
+        ? 'Record approved off-chain. Ready for blockchain anchoring.'
+        : 'Submission rejected with recorded reason.';
+    }
+  </script>
+
+
+</body></html>

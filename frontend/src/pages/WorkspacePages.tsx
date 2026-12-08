@@ -18,6 +18,8 @@ import { QRCodeSVG } from 'qrcode.react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { EmptyState } from '../components/shared/EmptyState'
 import { PageHeader } from '../components/shared/PageHeader'
+import { StatusBadge } from '../components/shared/StatusBadge'
+import type { StatusTone } from '../components/shared/StatusBadge'
 import { useAuth } from '../auth/useAuth'
 import { getApiErrorMessage } from '../services/api'
 import {
@@ -68,10 +70,10 @@ import {
 import type { AdminUser, AuditRecord } from '../services/admin'
 
 const secondaryButtonClass =
-  'inline-flex items-center justify-center gap-2 rounded-lg border border-slate-700 px-4 py-2.5 text-sm font-medium text-slate-200 transition hover:border-cyan-300/70 hover:text-cyan-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300'
+  'inline-flex items-center justify-center gap-2 rounded-md border border-border-strong bg-surface px-4 py-2.5 text-sm font-medium text-on-surface transition hover:border-accent-dark hover:text-accent-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-dark'
 
 const primaryButtonClass =
-  'inline-flex items-center justify-center gap-2 rounded-lg bg-cyan-300 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300'
+  'inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary transition hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-dark'
 
 const maxVehicleModelYear = new Date().getFullYear() + 1
 const currentIsoDate = new Date().toISOString().slice(0, 10)
@@ -184,12 +186,38 @@ export function DashboardPage() {
   const { user } = useAuth()
   const [myEvents, setMyEvents] = useState<VehicleEvent[]>([])
   const [eventsError, setEventsError] = useState<string | null>(null)
+  const [vehicles, setVehicles] = useState<VehicleSummary[]>([])
+  const [vehiclesLoading, setVehiclesLoading] = useState(true)
+  const [vehiclesError, setVehiclesError] = useState<string | null>(null)
+  const [contributorApplication, setContributorApplication] =
+    useState<ContributorApplication | null>(null)
+  const [contributorApplicationLoading, setContributorApplicationLoading] =
+    useState(true)
+  const [contributorApplicationError, setContributorApplicationError] =
+    useState<string | null>(null)
+  const [adminOverview, setAdminOverview] = useState<{
+    userCount: number
+    pendingContributors: number
+    recentAudit: AuditRecord[]
+  } | null>(null)
+  const [adminOverviewLoading, setAdminOverviewLoading] = useState(true)
+  const [adminOverviewError, setAdminOverviewError] = useState<string | null>(null)
   const [statistics, setStatistics] = useState<DashboardStatistics | null>(null)
   const [statisticsLoading, setStatisticsLoading] = useState(true)
   const [statisticsError, setStatisticsError] = useState<string | null>(null)
   const canRegisterVehicles = user?.roles.some(
     (role) => role === 'OWNER' || role === 'ADMIN',
   )
+  const hasContributorAccess = Boolean(user?.roles.includes('CONTRIBUTOR'))
+  const hasReviewerAccess = Boolean(user?.roles.includes('REVIEWER'))
+  const isAdministrator = Boolean(user?.roles.includes('ADMIN'))
+  const dashboardTitle = isAdministrator
+    ? 'Administrator overview'
+    : hasReviewerAccess
+      ? 'Reviewer dashboard'
+      : hasContributorAccess
+        ? 'Contributor dashboard'
+        : 'Vehicle owner dashboard'
 
   useEffect(() => {
     let active = true
@@ -204,6 +232,91 @@ export function DashboardPage() {
       active = false
     }
   }, [])
+
+  useEffect(() => {
+    if (!canRegisterVehicles) return
+    let active = true
+    void listVehicles({ limit: 3 })
+      .then((result) => {
+        if (active) {
+          setVehicles(result.vehicles)
+          setVehiclesError(null)
+        }
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setVehiclesError(
+            getApiErrorMessage(loadError, 'Unable to load your vehicles.'),
+          )
+        }
+      })
+      .finally(() => {
+        if (active) setVehiclesLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [canRegisterVehicles])
+
+  useEffect(() => {
+    if (!hasContributorAccess) return
+    let active = true
+    void getMyContributorApplication()
+      .then((application) => {
+        if (active) {
+          setContributorApplication(application)
+          setContributorApplicationError(null)
+        }
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setContributorApplicationError(
+            getApiErrorMessage(loadError, 'Unable to load contributor status.'),
+          )
+        }
+      })
+      .finally(() => {
+        if (active) setContributorApplicationLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [hasContributorAccess])
+
+  useEffect(() => {
+    if (!isAdministrator) return
+    let active = true
+    void Promise.all([
+      listAdminUsers({ page: 1, limit: 1 }),
+      getContributorApplications(),
+      listAuditRecords({ page: 1, limit: 5 }),
+    ])
+      .then(([usersResult, applications, auditResult]) => {
+        if (active) {
+          setAdminOverview({
+            userCount: usersResult.pagination.total,
+            pendingContributors: applications.filter(
+              (application) => application.applicationStatus === 'PENDING',
+            ).length,
+            recentAudit: auditResult.records,
+          })
+          setAdminOverviewError(null)
+        }
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setAdminOverviewError(
+            getApiErrorMessage(loadError, 'Unable to load administrator overview.'),
+          )
+        }
+      })
+      .finally(() => {
+        if (active) setAdminOverviewLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [isAdministrator])
 
   useEffect(() => {
     let active = true
@@ -233,14 +346,21 @@ export function DashboardPage() {
     <>
       <PageHeader
         eyebrow="Overview"
-        title="Dashboard"
-        description="Track your vehicle records and lifecycle submissions."
-        actions={canRegisterVehicles ? (
-          <Link className={primaryButtonClass} to="/vehicles/new">
-            <CarFront aria-hidden="true" size={17} />
-            Register a vehicle
-          </Link>
-        ) : undefined}
+        title={dashboardTitle}
+        description="Review current records, submissions, and actions available to your account."
+        actions={
+          canRegisterVehicles ? (
+            <Link className={primaryButtonClass} to="/vehicles/new">
+              <CarFront aria-hidden="true" size={17} />
+              Register a vehicle
+            </Link>
+          ) : hasReviewerAccess ? (
+            <Link className={primaryButtonClass} to="/review/events">
+              <ClipboardCheck aria-hidden="true" size={17} />
+              Open review queue
+            </Link>
+          ) : undefined
+        }
       />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
@@ -294,9 +414,14 @@ export function DashboardPage() {
                     <p className="font-medium text-white">
                       {event.eventType.replaceAll('_', ' ')} · {event.vehicle.make} {event.vehicle.model}
                     </p>
-                    <p className="mt-1 text-xs text-slate-400">
-                      {new Date(event.eventDate).toLocaleDateString()} · {eventStatusLabel(event.status)}
-                    </p>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <span className="text-xs text-slate-400">
+                        {new Date(event.eventDate).toLocaleDateString()}
+                      </span>
+                      <StatusBadge tone={eventStatusTone(event.status)}>
+                        {eventStatusLabel(event.status)}
+                      </StatusBadge>
+                    </div>
                   </div>
                   {event.status === 'REJECTED' && event.rejectionReason && (
                     <p className="max-w-xl text-xs text-rose-200">{event.rejectionReason}</p>
@@ -315,6 +440,200 @@ export function DashboardPage() {
           )}
         </section>
       </div>
+      {canRegisterVehicles && (
+        <section className="mt-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-white">
+                {isAdministrator ? 'Recent vehicles' : 'Your vehicles'}
+              </h2>
+              <p className="mt-1 text-sm text-slate-400">
+                Vehicle records currently visible to this account.
+              </p>
+            </div>
+            <Link className={secondaryButtonClass} to="/vehicles">
+              View vehicles
+            </Link>
+          </div>
+          {vehiclesLoading ? (
+            <p className="text-sm text-slate-400">Loading vehicles…</p>
+          ) : vehiclesError ? (
+            <p className="text-sm text-rose-200" role="alert">{vehiclesError}</p>
+          ) : vehicles.length === 0 ? (
+            <EmptyState
+              action={
+                <Link className={primaryButtonClass} to="/vehicles/new">
+                  Register a vehicle
+                </Link>
+              }
+              description="Register a vehicle by VIN to start its digital passport."
+              icon={<CarFront aria-hidden="true" size={22} />}
+              title="No vehicles registered"
+            />
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {vehicles.map((vehicle) => (
+                <article
+                  className="rounded-xl border border-slate-800 bg-slate-900/60 p-5"
+                  key={vehicle.id}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-semibold text-white">
+                        {vehicle.modelYear ? `${vehicle.modelYear} ` : ''}
+                        {vehicle.make} {vehicle.model}
+                      </h3>
+                      <p className="mt-2 break-all font-mono text-xs text-slate-400">
+                        {vehicle.vin}
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-emerald-300/10 px-2.5 py-1 text-xs font-medium text-emerald-100">
+                      {vehicle.status}
+                    </span>
+                  </div>
+                  <Link
+                    className="mt-5 inline-flex text-sm font-medium text-cyan-200 underline"
+                    to={`/vehicles/${vehicle.id}`}
+                  >
+                    Open passport
+                  </Link>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+      {hasContributorAccess && (
+        <section className="mt-6 rounded-xl border border-slate-800 bg-slate-900/60 p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-white">Contributor status</h2>
+              {contributorApplicationLoading ? (
+                <p className="mt-1 text-sm text-slate-400">Loading application status…</p>
+              ) : contributorApplicationError ? (
+                <p className="mt-1 text-sm text-rose-200" role="alert">
+                  {contributorApplicationError}
+                </p>
+              ) : contributorApplication ? (
+                <p className="mt-1 text-sm text-slate-300">
+                  {contributorApplication.organizationName} ·{' '}
+                  {applicationStatusLabel(contributorApplication.applicationStatus)}
+                </p>
+              ) : (
+                <p className="mt-1 text-sm text-slate-400">
+                  No contributor application is associated with this account.
+                </p>
+              )}
+            </div>
+            <Link className={secondaryButtonClass} to="/contributor/apply">
+              {contributorApplication ? 'View application' : 'Apply for access'}
+            </Link>
+          </div>
+          {contributorApplication?.applicationStatus === 'APPROVED' && (
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              {contributorApplication.eventPermissions.map((permission) => (
+                <span
+                  className="rounded-full bg-cyan-300/10 px-3 py-1 text-xs font-medium text-cyan-200"
+                  key={permission}
+                >
+                  {eventTypeLabels[permission]}
+                </span>
+              ))}
+              <Link className={`${primaryButtonClass} ml-auto`} to="/events/new">
+                <Upload aria-hidden="true" size={16} />
+                Submit an event
+              </Link>
+            </div>
+          )}
+        </section>
+      )}
+      {isAdministrator && (
+        <section className="mt-6 rounded-xl border border-slate-800 bg-slate-900/60 p-5 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-white">Platform activity</h2>
+              <p className="mt-1 text-sm text-slate-400">
+                Account totals, pending applications, and recent audited actions.
+              </p>
+            </div>
+            <Link className={secondaryButtonClass} to="/admin/audit">
+              Open audit log
+            </Link>
+          </div>
+          {adminOverviewError ? (
+            <p className="mt-4 text-sm text-rose-200" role="alert">{adminOverviewError}</p>
+          ) : adminOverviewLoading ? (
+            <p className="mt-4 text-sm text-slate-400">Loading administrator overview…</p>
+          ) : adminOverview ? (
+            <>
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-4">
+                  <p className="text-sm text-slate-400">Registered accounts</p>
+                  <p className="mt-2 text-2xl font-semibold text-white">
+                    {adminOverview.userCount}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-4">
+                  <p className="text-sm text-slate-400">Pending contributor applications</p>
+                  <p className="mt-2 text-2xl font-semibold text-white">
+                    {adminOverview.pendingContributors}
+                  </p>
+                </div>
+              </div>
+              <h3 className="mt-6 font-semibold text-white">Recent audit records</h3>
+              {adminOverview.recentAudit.length === 0 ? (
+                <p className="mt-3 text-sm text-slate-400">No audit activity is available.</p>
+              ) : (
+                <ul className="mt-2 divide-y divide-slate-800">
+                  {adminOverview.recentAudit.map((record) => (
+                    <li className="py-3" key={record.id}>
+                      <p className="text-sm font-medium text-slate-200">
+                        {record.action.replaceAll('_', ' ')} · {record.entityType}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-400">
+                        {new Date(record.createdAt).toLocaleString()} ·{' '}
+                        {record.actor?.fullName ?? 'System'}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          ) : null}
+        </section>
+      )}
+      {(hasReviewerAccess || isAdministrator) && (
+        <section className="mt-6 flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-900/60 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+          <div>
+            <h2 className="font-semibold text-white">
+              {isAdministrator ? 'Platform administration' : 'Review workspace'}
+            </h2>
+            <p className="mt-1 text-sm text-slate-400">
+              {isAdministrator
+                ? 'Manage contributor access, users, and the audit log using live system records.'
+                : 'Inspect pending event evidence, mileage alerts, and available anchor actions.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link className={secondaryButtonClass} to="/review/events">
+              Review queue
+            </Link>
+            {isAdministrator && (
+              <>
+                <Link className={secondaryButtonClass} to="/admin/contributors">
+                  Contributors
+                </Link>
+                <Link className={secondaryButtonClass} to="/admin/users">
+                  User access
+                </Link>
+                <Link className={secondaryButtonClass} to="/admin/audit">
+                  Audit log
+                </Link>
+              </>
+            )}
+          </div>
+        </section>
+      )}
     </>
   )
 }
@@ -1195,6 +1514,19 @@ export function ReviewQueuePage() {
       setError('Enter a rejection reason of at least five characters.')
       return
     }
+    const event = events.find((entry) => entry.id === eventId)
+    const subject = event
+      ? `${event.eventType.replaceAll('_', ' ')} for ${event.vehicle.make} ${event.vehicle.model}`
+      : 'this event'
+    if (
+      !window.confirm(
+        status === 'APPROVED'
+          ? `Approve ${subject}? It will become part of the public passport and may be eligible for blockchain anchoring.`
+          : `Reject ${subject} with the entered reason?`,
+      )
+    ) {
+      return
+    }
     setReviewingId(eventId)
     try {
       const result = await reviewVehicleEvent(eventId, {
@@ -1224,6 +1556,17 @@ export function ReviewQueuePage() {
   async function handleAnchor(eventId: string) {
     setError(null)
     setNotice(null)
+    const event = anchorCandidates.find((candidate) => candidate.id === eventId)
+    const subject = event
+      ? `${event.eventType.replaceAll('_', ' ')} for VIN ${event.vehicle.vin}`
+      : 'this event'
+    if (
+      !window.confirm(
+        `Submit ${subject} for blockchain anchoring on the configured network?`,
+      )
+    ) {
+      return
+    }
     setReviewingId(eventId)
     try {
       await anchorVehicleEvent(eventId)
@@ -1464,7 +1807,11 @@ export function ReviewQueuePage() {
 
 export function VerificationPage() {
   const { token } = useParams()
+  const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
+  const queryVin = searchParams.get('vin') ?? ''
   const [vin, setVin] = useState('')
+  const [passportToken, setPassportToken] = useState('')
   const [vehicle, setVehicle] = useState<PublicVehicle | null>(null)
   const [loading, setLoading] = useState(Boolean(token))
   const [error, setError] = useState<string | null>(null)
@@ -1493,6 +1840,32 @@ export function VerificationPage() {
     }
   }, [token])
 
+  useEffect(() => {
+    if (token || !queryVin) return
+    let active = true
+    const normalizedVin = queryVin.trim().toUpperCase()
+    setVin(normalizedVin)
+    setVehicle(null)
+    setError(null)
+    setLoading(true)
+    void getPublicVehicleByVin(normalizedVin)
+      .then((result) => {
+        if (active) setVehicle(result)
+      })
+      .catch((lookupError: unknown) => {
+        if (active) {
+          setVehicle(null)
+          setError(getApiErrorMessage(lookupError, 'Unable to verify this VIN.'))
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [queryVin, token])
+
   async function handleVinLookup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setLoading(true)
@@ -1504,6 +1877,14 @@ export function VerificationPage() {
       setError(getApiErrorMessage(lookupError, 'Unable to verify this VIN.'))
     } finally {
       setLoading(false)
+    }
+  }
+
+  function handleTokenLookup(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const normalizedToken = passportToken.trim()
+    if (normalizedToken) {
+      navigate(`/verify/${encodeURIComponent(normalizedToken)}`)
     }
   }
 
@@ -1547,6 +1928,31 @@ export function VerificationPage() {
             {loading ? 'Looking up…' : 'Find passport'}
           </button>
         </form>
+        <form
+          className="mt-6 border-t border-slate-800 pt-5"
+          onSubmit={handleTokenLookup}
+        >
+          <label className="block text-sm font-medium text-slate-200" htmlFor="public-token">
+            Public passport token
+          </label>
+          <div className="mt-2 flex flex-col gap-3 sm:flex-row">
+            <input
+              autoComplete="off"
+              className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 font-mono text-sm text-white focus:border-cyan-300 focus:outline-none"
+              id="public-token"
+              onChange={(event) => setPassportToken(event.target.value)}
+              placeholder="Paste a public passport token"
+              required
+              value={passportToken}
+            />
+            <button className={secondaryButtonClass} type="submit">
+              Open passport
+            </button>
+          </div>
+          <p className="mt-2 text-xs leading-5 text-slate-500">
+            A QR code containing a public passport link can be opened directly with your device camera.
+          </p>
+        </form>
       </section>
       {error && (
         <p className="mt-5 max-w-3xl rounded-lg border border-rose-300/20 bg-rose-300/5 p-4 text-sm text-rose-200" role="alert">
@@ -1555,15 +1961,41 @@ export function VerificationPage() {
       )}
       {vehicle && (
         <section className="mt-5 max-w-3xl rounded-2xl border border-cyan-300/20 bg-slate-900/60 p-5 sm:p-8">
-          <p className="text-xs font-semibold uppercase tracking-wide text-cyan-200">
-            Public vehicle details
-          </p>
-          <h2 className="mt-2 text-2xl font-semibold text-white">
-            {vehicle.modelYear ? `${vehicle.modelYear} ` : ''}
-            {vehicle.make} {vehicle.model}
-          </h2>
-          <p className="mt-3 font-mono text-sm tracking-wider text-slate-300">{vehicle.vin}</p>
-          <dl className="mt-5 grid gap-3 sm:grid-cols-2">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-cyan-200">
+                Public vehicle details
+              </p>
+              <h2 className="mt-2 text-2xl font-semibold text-white">
+                {vehicle.modelYear ? `${vehicle.modelYear} ` : ''}
+                {vehicle.make} {vehicle.model}
+              </h2>
+              <p className="mt-3 font-mono text-sm tracking-wider text-slate-300">{vehicle.vin}</p>
+            </div>
+            {token && (
+              <aside className="flex items-center gap-4 rounded-lg border border-slate-800 bg-slate-950/60 p-4 sm:flex-col sm:text-center">
+                <div className="rounded-md bg-white p-2">
+                  <QRCodeSVG
+                    bgColor="#ffffff"
+                    fgColor="#10243a"
+                    level="M"
+                    size={96}
+                    value={`${window.location.origin}/verify/${encodeURIComponent(token)}`}
+                  />
+                </div>
+                <div>
+                  <p className="text-xs font-medium text-slate-300">Shareable passport link</p>
+                  <Link
+                    className="mt-1 block max-w-48 break-all font-mono text-xs text-cyan-200 underline"
+                    to={`/verify/${encodeURIComponent(token)}`}
+                  >
+                    {`${window.location.host}/verify/${token}`}
+                  </Link>
+                </div>
+              </aside>
+            )}
+          </div>
+          <dl className="mt-5 grid gap-3 border-t border-slate-800 pt-5 sm:grid-cols-2">
             <VehicleDetail label="Body type" value={vehicle.bodyType} />
             <VehicleDetail label="Color" value={vehicle.color} />
             <VehicleDetail label="Passport status" value={vehicle.status} />
@@ -1576,6 +2008,20 @@ export function VerificationPage() {
             Registration number, engine number, and owner information are not included
             in this public response.
           </p>
+          <section aria-label="Integrity status guide" className="mt-6 border-t border-slate-800 pt-5">
+            <h3 className="font-semibold text-white">Blockchain integrity status guide</h3>
+            <p className="mt-1 text-xs leading-5 text-slate-400">
+              A hash match confirms record integrity against its anchor, not the factual accuracy of the original submission.
+            </p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {integrityStatusDescriptions.map(({ status, description }) => (
+                <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3" key={status}>
+                  <StatusBadge tone={integrityStatusTone(status)}>{status}</StatusBadge>
+                  <p className="mt-2 text-xs leading-5 text-slate-400">{description}</p>
+                </div>
+              ))}
+            </div>
+          </section>
           <div className="mt-7 border-t border-slate-800 pt-5">
             <h3 className="font-semibold text-white">Approved lifecycle events</h3>
             {vehicle.events.length === 0 ? (
@@ -1594,9 +2040,11 @@ export function VerificationPage() {
                       {new Date(event.eventDate).toLocaleDateString()} · {eventStatusLabel(event.status)}
                       {event.mileageKm !== null && ` · ${event.mileageKm.toLocaleString()} km`}
                     </p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Integrity: {integrityStatusLabel(event.integrityStatus)}
-                    </p>
+                    <div className="mt-2">
+                      <StatusBadge tone={integrityStatusTone(event.integrityStatus)}>
+                        {integrityStatusLabel(event.integrityStatus)}
+                      </StatusBadge>
+                    </div>
                     {event.anchor && (
                       <dl className="mt-2 grid gap-1 text-xs text-slate-500 sm:grid-cols-2">
                         <div>
@@ -1670,6 +2118,22 @@ function eventStatusLabel(status: EventStatus): string {
   return eventStatusLabels[status]
 }
 
+function eventStatusTone(status: EventStatus): StatusTone {
+  switch (status) {
+    case 'APPROVED':
+    case 'ANCHORED':
+      return 'success'
+    case 'PENDING_REVIEW':
+    case 'ANCHOR_PENDING':
+      return 'warning'
+    case 'REJECTED':
+    case 'ANCHOR_FAILED':
+      return 'danger'
+    case 'SUPERSEDED':
+      return 'neutral'
+  }
+}
+
 function integrityStatusLabel(
   status: 'MATCH' | 'MISMATCH' | 'NOT_ANCHORED' | 'UNAVAILABLE',
 ): string {
@@ -1684,6 +2148,40 @@ function integrityStatusLabel(
       return 'verification unavailable'
   }
 }
+
+function integrityStatusTone(
+  status: 'MATCH' | 'MISMATCH' | 'NOT_ANCHORED' | 'UNAVAILABLE',
+): StatusTone {
+  switch (status) {
+    case 'MATCH':
+      return 'success'
+    case 'MISMATCH':
+      return 'danger'
+    case 'NOT_ANCHORED':
+      return 'info'
+    case 'UNAVAILABLE':
+      return 'neutral'
+  }
+}
+
+const integrityStatusDescriptions = [
+  {
+    status: 'MATCH',
+    description: 'The current record hash matches its confirmed blockchain anchor.',
+  },
+  {
+    status: 'MISMATCH',
+    description: 'The recomputed record hash differs from its stored anchor.',
+  },
+  {
+    status: 'NOT_ANCHORED',
+    description: 'The event is not currently confirmed on-chain.',
+  },
+  {
+    status: 'UNAVAILABLE',
+    description: 'The configured verification service could not return a result.',
+  },
+] as const
 
 function formatFileSize(sizeBytes: number): string {
   if (sizeBytes < 1024) return `${sizeBytes} B`
@@ -1897,6 +2395,18 @@ function ContributorApplicationCard({
   const [error, setError] = useState<string | null>(null)
 
   async function review(status: 'APPROVED' | 'REJECTED' | 'SUSPENDED') {
+    const action = {
+      APPROVED: 'approve or update permissions for',
+      REJECTED: 'reject',
+      SUSPENDED: 'suspend access for',
+    }[status]
+    if (
+      !window.confirm(
+        `Are you sure you want to ${action} ${application.organizationName}?`,
+      )
+    ) {
+      return
+    }
     setBusy(true)
     setError(null)
     try {
@@ -2149,6 +2659,10 @@ export function UserManagementPage() {
   }
 
   async function handleActivation(user: AdminUser) {
+    const action = user.isActive ? 'deactivate' : 'activate'
+    if (!window.confirm(`Are you sure you want to ${action} ${user.fullName}'s account?`)) {
+      return
+    }
     setUpdatingId(user.id)
     setActionError(null)
     try {

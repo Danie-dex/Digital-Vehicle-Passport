@@ -1,0 +1,239 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Contributor Dashboard — DVPS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#10243A',
+        'on-primary': '#FFFFFF',
+        'primary-soft': '#EAF1FF',
+        'on-primary-soft': '#10243A',
+        'secondary': '#24364B',
+        'on-secondary': '#FFFFFF',
+        'accent': '#0D9488',
+        'accent-dark': '#0F766E',
+        'on-accent': '#1D1D1D',
+        'accent-soft': '#E6F7F5',
+        'on-accent-soft': '#003732',
+        'background': '#F5F7FA',
+        'on-background': '#172B3A',
+        'surface': '#FFFFFF',
+        'on-surface': '#172B3A',
+        'surface-subtle': '#EFF1F4',
+        'on-surface-muted': '#5B697D',
+        'border': '#E0E3E6',
+        'border-strong': '#C4C7CA',
+        'success': '#12883E',
+        'success-soft': '#DCFCE7',
+        'on-success-soft': '#14532D',
+        'warning': '#B36205',
+        'warning-soft': '#FEF3C7',
+        'on-warning-soft': '#78350F',
+        'danger': '#DC2626',
+        'danger-soft': '#FEE2E2',
+        'on-danger-soft': '#7F1D1D',
+        'info': '#2563EB',
+        'info-soft': '#DBEAFE',
+        'on-info-soft': '#1E3A8A',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '52px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Left Role-Aware Sidebar (CONTRIBUTOR) -->
+    <aside class="w-64 bg-primary text-on-primary min-h-[1024px] shrink-0 hidden lg:flex flex-col justify-between border-r border-secondary" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="p-gutter-md flex flex-col gap-gutter-lg">
+        <a href="../landing-page/LandingPage.html" class="flex items-center gap-gutter-sm px-2 py-1">
+          <span class="w-8 h-8 rounded-md bg-accent text-on-accent flex items-center justify-center">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">verified_user</span>
+          </span>
+          <div class="flex flex-col">
+            <span class="font-headline text-title-md text-on-primary leading-tight" data-design-text-token="title-md">DVPS</span>
+            <span class="font-label text-label-sm text-primary-soft leading-none" data-design-text-token="label-sm">Contributor Portal</span>
+          </div>
+        </a>
+
+        <nav aria-label="Contributor navigation" class="flex flex-col gap-1">
+          <a href="ContributorDashboard.html" class="flex items-center gap-3 px-3 py-2.5 rounded-md bg-secondary text-on-primary font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">dashboard</span>
+            <span data-design-text-token="label-lg">Dashboard</span>
+          </a>
+          <a href="../submit-vehicle-event/SubmitVehicleEvent.html" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-primary-soft hover:bg-secondary hover:text-on-primary font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">add_circle</span>
+            <span data-design-text-token="label-lg">Submit Event</span>
+          </a>
+        </nav>
+      </div>
+      <div class="p-gutter-md border-t border-secondary">
+        <a href="../owner-dashboard/OwnerDashboard.html" class="block px-2 py-1.5 rounded bg-secondary text-primary-soft hover:text-on-primary text-center font-label text-label-sm">Back to Owner View</a>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="h-16 bg-surface border-b border-border px-gutter-md lg:px-gutter-lg flex items-center justify-between">
+        <span class="font-label text-label-lg text-primary">Contributor Dashboard</span>
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-full bg-accent-dark text-on-primary flex items-center justify-center font-label text-label-md">AA</div>
+          <span class="font-label text-label-md text-on-surface">Apex Auto Care</span>
+        </div>
+      </header>
+
+      <main class="flex-1 p-gutter-md lg:p-gutter-lg max-w-7xl w-full mx-auto flex flex-col gap-gutter-lg">
+        <!-- Organization & Permitted Categories Banner -->
+        <section class="bg-surface border border-border rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-gutter-md">
+          <div class="flex flex-col gap-2">
+            <div class="flex items-center gap-2">
+              <h1 class="font-headline text-headline-lg text-primary" data-design-text-token="headline-lg">Apex Auto Care</h1>
+              <span class="px-2.5 py-0.5 rounded-full bg-success-soft text-on-success-soft font-label text-label-md">Approved Contributor</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">Permitted Event Categories:</span>
+              <span class="px-2.5 py-0.5 rounded bg-primary-soft text-on-primary-soft font-label text-label-sm">Maintenance</span>
+              <span class="px-2.5 py-0.5 rounded bg-primary-soft text-on-primary-soft font-label text-label-sm">Mileage</span>
+            </div>
+          </div>
+          <a href="../submit-vehicle-event/SubmitVehicleEvent.html" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-md bg-primary text-on-primary font-label text-label-lg hover:bg-secondary self-start">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">add_circle</span>
+            <span>Submit Authorized Event</span>
+          </a>
+        </section>
+
+        <!-- Summary Cards -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+          <article class="bg-surface border border-border rounded-lg p-5 flex flex-col gap-1">
+            <span class="font-label text-label-md text-on-surface-muted">Total Submissions</span>
+            <p class="font-headline text-headline-lg text-primary tabular-nums">42</p>
+          </article>
+          <article class="bg-surface border border-border rounded-lg p-5 flex flex-col gap-1">
+            <span class="font-label text-label-md text-on-surface-muted">Pending Review</span>
+            <p class="font-headline text-headline-lg text-warning tabular-nums">4</p>
+          </article>
+          <article class="bg-surface border border-border rounded-lg p-5 flex flex-col gap-1">
+            <span class="font-label text-label-md text-on-surface-muted">Approved Submissions</span>
+            <p class="font-headline text-headline-lg text-success tabular-nums">35</p>
+          </article>
+          <article class="bg-surface border border-border rounded-lg p-5 flex flex-col gap-1">
+            <span class="font-label text-label-md text-on-surface-muted">Rejected Submissions</span>
+            <p class="font-headline text-headline-lg text-danger tabular-nums">3</p>
+          </article>
+        </section>
+
+        <!-- Recent Submissions Table -->
+        <section class="bg-surface border border-border rounded-xl overflow-hidden">
+          <div class="p-5 border-b border-border flex items-center justify-between">
+            <h2 class="font-title text-title-lg text-primary" data-design-text-token="title-lg">Recent Submissions</h2>
+            <span class="font-body text-body-sm text-on-surface-muted">Contributors cannot review or approve their own submissions.</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-surface-subtle border-b border-border">
+                <tr>
+                  <th class="px-4 py-3 font-label text-label-md text-on-surface-muted">Vehicle VIN</th>
+                  <th class="px-4 py-3 font-label text-label-md text-on-surface-muted">Category</th>
+                  <th class="px-4 py-3 font-label text-label-md text-on-surface-muted">Submission Date</th>
+                  <th class="px-4 py-3 font-label text-label-md text-on-surface-muted">Status</th>
+                  <th class="px-4 py-3 font-label text-label-md text-on-surface-muted">Notes / Action</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-border">
+                <tr>
+                  <td class="px-4 py-3.5 font-mono text-mono-sm text-on-surface">JTDBR32E720123456</td>
+                  <td class="px-4 py-3.5 font-body text-body-md">Maintenance</td>
+                  <td class="px-4 py-3.5 font-body text-body-md tabular-nums">2026-12-06</td>
+                  <td class="px-4 py-3.5"><span class="px-2.5 py-0.5 rounded-full bg-warning-soft text-on-warning-soft font-label text-label-sm">Pending Review</span></td>
+                  <td class="px-4 py-3.5 font-body text-body-sm text-on-surface-muted">In review queue</td>
+                </tr>
+                <tr>
+                  <td class="px-4 py-3.5 font-mono text-mono-sm text-on-surface">JTDBR32E720123456</td>
+                  <td class="px-4 py-3.5 font-body text-body-md">Maintenance</td>
+                  <td class="px-4 py-3.5 font-body text-body-md tabular-nums">2026-12-01</td>
+                  <td class="px-4 py-3.5"><span class="px-2.5 py-0.5 rounded-full bg-info-soft text-on-info-soft font-label text-label-sm">Approved · Not Anchored</span></td>
+                  <td class="px-4 py-3.5 font-body text-body-sm text-on-surface-muted">Awaiting anchor</td>
+                </tr>
+                <tr>
+                  <td class="px-4 py-3.5 font-mono text-mono-sm text-on-surface">1HGCV1F3XLA019284</td>
+                  <td class="px-4 py-3.5 font-body text-body-md">Mileage</td>
+                  <td class="px-4 py-3.5 font-body text-body-md tabular-nums">2026-11-24</td>
+                  <td class="px-4 py-3.5"><span class="px-2.5 py-0.5 rounded-full bg-danger-soft text-on-danger-soft font-label text-label-sm">Rejected</span></td>
+                  <td class="px-4 py-3.5 font-body text-body-sm text-danger">Invoice illegible · <a href="../submit-vehicle-event/SubmitVehicleEvent.html" class="underline">Submit Correction</a></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+
+</body></html>

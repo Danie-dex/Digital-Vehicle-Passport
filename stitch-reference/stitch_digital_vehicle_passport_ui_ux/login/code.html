@@ -1,0 +1,195 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login — DVPS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#10243A',
+        'on-primary': '#FFFFFF',
+        'primary-soft': '#EAF1FF',
+        'on-primary-soft': '#10243A',
+        'secondary': '#24364B',
+        'on-secondary': '#FFFFFF',
+        'accent': '#0D9488',
+        'accent-dark': '#0F766E',
+        'on-accent': '#1D1D1D',
+        'accent-soft': '#E6F7F5',
+        'on-accent-soft': '#003732',
+        'background': '#F5F7FA',
+        'on-background': '#172B3A',
+        'surface': '#FFFFFF',
+        'on-surface': '#172B3A',
+        'surface-subtle': '#EFF1F4',
+        'on-surface-muted': '#5B697D',
+        'border': '#E0E3E6',
+        'border-strong': '#C4C7CA',
+        'success': '#12883E',
+        'success-soft': '#DCFCE7',
+        'on-success-soft': '#14532D',
+        'warning': '#B36205',
+        'warning-soft': '#FEF3C7',
+        'on-warning-soft': '#78350F',
+        'danger': '#DC2626',
+        'danger-soft': '#FEE2E2',
+        'on-danger-soft': '#7F1D1D',
+        'info': '#2563EB',
+        'info-soft': '#DBEAFE',
+        'on-info-soft': '#1E3A8A',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '52px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col justify-center py-12 px-gutter-md" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <div class="sm:mx-auto sm:w-full sm:max-w-md flex flex-col items-center gap-gutter-md">
+      <a href="../landing-page/LandingPage.html" class="flex items-center gap-gutter-sm text-primary">
+        <span class="w-10 h-10 rounded-md bg-primary text-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">verified_user</span>
+        </span>
+        <span class="font-headline text-headline-md text-primary" data-design-text-token="headline-md">DVPS</span>
+      </a>
+      <div class="text-center">
+        <h1 class="font-headline text-headline-lg text-primary" data-design-text-token="headline-lg">Sign in to your account</h1>
+        <p class="font-body text-body-md text-on-surface-muted mt-1" data-design-text-token="body-md">Access your vehicle passports, submissions, or review workspace.</p>
+      </div>
+    </div>
+
+    <main class="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
+      <div class="bg-surface border border-border rounded-xl p-6 sm:p-8 flex flex-col gap-gutter-lg">
+        <form onsubmit="handleLogin(event)" class="flex flex-col gap-gutter-md">
+          <label class="flex flex-col gap-1.5">
+            <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Email address</span>
+            <input id="login-email" type="email" required value="alex.morgan@dvps.local" placeholder="you@organization.org" class="w-full rounded-md border border-border-strong bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface placeholder:text-on-surface-muted focus:border-accent-dark focus:ring-2 focus:ring-accent-soft focus:outline-none">
+          </label>
+
+          <label class="flex flex-col gap-1.5">
+            <div class="flex items-center justify-between">
+              <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Password</span>
+              <span class="font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">Password recovery (planned)</span>
+            </div>
+            <div class="relative flex items-center">
+              <input id="login-password" type="password" required value="••••••••••••" class="w-full rounded-md border border-border-strong bg-surface px-3.5 py-2.5 pr-10 font-body text-body-md text-on-surface focus:border-accent-dark focus:ring-2 focus:ring-accent-soft focus:outline-none">
+              <button type="button" onclick="togglePassword()" aria-label="Toggle password visibility" class="absolute right-3 text-on-surface-muted hover:text-primary">
+                <span id="eye-icon" class="material-symbols-outlined text-title-lg" aria-hidden="true">visibility</span>
+              </button>
+            </div>
+          </label>
+
+          <div class="flex items-center justify-between">
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" checked class="rounded border-border-strong text-primary focus:ring-accent">
+              <span class="font-body text-body-sm text-on-surface" data-design-text-token="body-sm">Remember this session</span>
+            </label>
+          </div>
+
+          <button type="submit" class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-primary text-on-primary hover:bg-secondary transition-colors duration-state-change">
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Sign In</span>
+          </button>
+        </form>
+
+        <!-- Prototype Role Quick-Switch Helper -->
+        <div class="pt-4 border-t border-border flex flex-col gap-2">
+          <span class="font-label text-label-sm text-on-surface-muted" data-design-text-token="label-sm">PROTOTYPE ROLE PORTALS</span>
+          <div class="grid grid-cols-2 gap-2">
+            <a href="../owner-dashboard/OwnerDashboard.html" class="px-3 py-2 rounded-md bg-background border border-border text-center font-label text-label-md text-primary hover:border-accent-dark">Owner Portal</a>
+            <a href="../contributor-dashboard/ContributorDashboard.html" class="px-3 py-2 rounded-md bg-background border border-border text-center font-label text-label-md text-primary hover:border-accent-dark">Contributor Portal</a>
+            <a href="../event-review-details/EventReviewDetails.html" class="px-3 py-2 rounded-md bg-background border border-border text-center font-label text-label-md text-primary hover:border-accent-dark">Reviewer Workspace</a>
+            <a href="../admin-dashboard/AdminDashboard.html" class="px-3 py-2 rounded-md bg-background border border-border text-center font-label text-label-md text-primary hover:border-accent-dark">Admin Console</a>
+          </div>
+        </div>
+
+        <p class="text-center font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">
+          New vehicle owner? <a href="../register/Register.html" class="font-label text-accent-dark hover:underline">Create an owner account</a>
+        </p>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    function togglePassword() {
+      const input = document.getElementById('login-password');
+      const icon = document.getElementById('eye-icon');
+      if (input.type === 'password') {
+        input.type = 'text';
+        icon.textContent = 'visibility_off';
+      } else {
+        input.type = 'password';
+        icon.textContent = 'visibility';
+      }
+    }
+    function handleLogin(e) {
+      e.preventDefault();
+      window.location.href = '../owner-dashboard/OwnerDashboard.html';
+    }
+  </script>
+
+
+</body></html>
