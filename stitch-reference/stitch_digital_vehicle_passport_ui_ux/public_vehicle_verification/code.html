@@ -1,0 +1,283 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Verify Vehicle — DVPS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#10243A',
+        'on-primary': '#FFFFFF',
+        'primary-soft': '#EAF1FF',
+        'on-primary-soft': '#10243A',
+        'secondary': '#24364B',
+        'on-secondary': '#FFFFFF',
+        'accent': '#0D9488',
+        'accent-dark': '#0F766E',
+        'on-accent': '#1D1D1D',
+        'accent-soft': '#E6F7F5',
+        'on-accent-soft': '#003732',
+        'background': '#F5F7FA',
+        'on-background': '#172B3A',
+        'surface': '#FFFFFF',
+        'on-surface': '#172B3A',
+        'surface-subtle': '#EFF1F4',
+        'on-surface-muted': '#5B697D',
+        'border': '#E0E3E6',
+        'border-strong': '#C4C7CA',
+        'success': '#12883E',
+        'success-soft': '#DCFCE7',
+        'on-success-soft': '#14532D',
+        'warning': '#B36205',
+        'warning-soft': '#FEF3C7',
+        'on-warning-soft': '#78350F',
+        'danger': '#DC2626',
+        'danger-soft': '#FEE2E2',
+        'on-danger-soft': '#7F1D1D',
+        'info': '#2563EB',
+        'info-soft': '#DBEAFE',
+        'on-info-soft': '#1E3A8A',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '52px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Public Navigation Header -->
+    <header class="sticky top-0 z-30 bg-surface border-b border-border">
+      <div class="max-w-7xl mx-auto px-gutter-md lg:px-gutter-xl h-16 flex items-center justify-between gap-gutter-md">
+        <a href="../landing-page/LandingPage.html" class="flex items-center gap-gutter-sm text-primary">
+          <span class="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">verified_user</span>
+          </span>
+          <div class="flex flex-col">
+            <span class="font-headline text-title-md text-primary leading-tight" data-design-text-token="title-md">DVPS</span>
+            <span class="font-label text-label-sm text-on-surface-muted leading-none" data-design-text-token="label-sm">Vehicle Passport Registry</span>
+          </div>
+        </a>
+
+        <nav aria-label="Public navigation" class="hidden md:flex items-center gap-gutter-lg">
+          <a href="../landing-page/LandingPage.html" class="font-label text-label-lg text-on-surface-muted hover:text-primary transition-colors duration-state-change" data-design-text-token="label-lg">Home</a>
+          <a href="../landing-page/LandingPage.html#about-platform" class="font-label text-label-lg text-on-surface-muted hover:text-primary transition-colors duration-state-change" data-design-text-token="label-lg">About the Platform</a>
+          <a href="../how-it-works/HowItWorks.html" class="font-label text-label-lg text-on-surface-muted hover:text-primary transition-colors duration-state-change" data-design-text-token="label-lg">How It Works</a>
+          <a href="PublicVerification.html" class="font-label text-label-lg text-primary border-b-2 border-accent-dark py-5" data-design-text-token="label-lg">Verify Vehicle</a>
+        </nav>
+
+        <div class="flex items-center gap-gutter-sm">
+          <a href="../login/Login.html" class="inline-flex items-center justify-center px-3.5 py-2 rounded-md bg-surface text-on-surface border border-border-strong hover:bg-surface-subtle transition-colors duration-state-change">
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Login</span>
+          </a>
+          <a href="../register/Register.html" class="inline-flex items-center justify-center px-4 py-2 rounded-md bg-primary text-on-primary hover:bg-secondary transition-colors duration-state-change">
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Get Started</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main class="flex-1 py-section">
+      <div class="max-w-4xl mx-auto px-gutter-md lg:px-gutter-xl flex flex-col gap-gutter-xl">
+        <div class="flex flex-col gap-gutter-sm">
+          <h1 class="font-headline text-headline-lg text-primary" data-design-text-token="headline-lg">Public Vehicle Verification</h1>
+          <p class="font-body text-body-lg text-on-surface-muted" data-design-text-token="body-lg">
+            Verify a vehicle&#39;s approved lifecycle summary and blockchain integrity using its 17-character VIN or a public passport token. No account required.
+          </p>
+        </div>
+
+        <!-- Main Lookup Card -->
+        <section class="bg-surface border border-border rounded-xl p-6 lg:p-8 flex flex-col gap-gutter-lg">
+          <!-- Mode Tabs -->
+          <div role="tablist" aria-label="Verification lookup method" class="flex border-b border-border gap-gutter-lg">
+            <button type="button" role="tab" aria-selected="true" id="tab-vin" onclick="switchMode(&#39;vin&#39;)" class="pb-3 font-label text-label-lg text-primary border-b-2 border-accent-dark">
+              <span data-design-text-token="label-lg">Search by VIN</span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" id="tab-token" onclick="switchMode(&#39;token&#39;)" class="pb-3 font-label text-label-lg text-on-surface-muted hover:text-primary border-b-2 border-transparent">
+              <span data-design-text-token="label-lg">Passport Token / QR</span>
+            </button>
+          </div>
+
+          <!-- VIN Search Panel -->
+          <div id="panel-vin" class="flex flex-col gap-gutter-md">
+            <form onsubmit="handleVerify(event)" class="flex flex-col sm:flex-row gap-gutter-sm items-stretch sm:items-end">
+              <label class="flex-1 flex flex-col gap-1.5">
+                <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Vehicle Identification Number (VIN)</span>
+                <input id="vin-input" type="text" maxlength="17" value="JTDBR32E720123456" placeholder="JTDBR32E720123456" class="w-full rounded-md border border-border-strong bg-surface px-3.5 py-3 font-mono text-mono-md text-on-surface placeholder:text-on-surface-muted focus:border-accent-dark focus:ring-2 focus:ring-accent-soft focus:outline-none uppercase">
+              </label>
+              <button type="submit" class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-md bg-primary text-on-primary hover:bg-secondary transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-title-lg" aria-hidden="true">search</span>
+                <span class="font-label text-label-lg" data-design-text-token="label-lg">Verify Vehicle</span>
+              </button>
+            </form>
+            <div class="flex flex-wrap items-center gap-gutter-sm">
+              <span class="font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">Sample VIN:</span>
+              <button type="button" onclick="document.getElementById(&#39;vin-input&#39;).value=&#39;JTDBR32E720123456&#39;" class="font-mono text-mono-sm text-accent-dark hover:underline">JTDBR32E720123456 (2020 Toyota Corolla)</button>
+            </div>
+          </div>
+
+          <!-- QR / Token Panel -->
+          <div id="panel-token" class="hidden flex flex-col md:flex-row gap-gutter-lg items-center">
+            <div class="w-44 h-44 rounded-lg border border-dashed border-border-strong bg-background flex flex-col items-center justify-center gap-2 p-4 text-center shrink-0">
+              <span class="material-symbols-outlined text-display-lg text-primary" aria-hidden="true">qr_code_scanner</span>
+              <span class="font-label text-label-md text-on-surface-muted" data-design-text-token="label-md">Camera QR Scanner</span>
+              <a href="../public-passport-result/PublicPassportResult.html" class="font-label text-label-sm text-accent-dark hover:underline">Simulate QR Scan</a>
+            </div>
+            <div class="flex-1 flex flex-col gap-gutter-md w-full">
+              <label class="flex flex-col gap-1.5">
+                <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Public Passport Token</span>
+                <input type="text" value="dvps_pub_7f9a2c4e81" class="w-full rounded-md border border-border-strong bg-surface px-3.5 py-2.5 font-mono text-mono-md text-on-surface focus:border-accent-dark focus:ring-2 focus:ring-accent-soft focus:outline-none">
+              </label>
+              <a href="../public-passport-result/PublicPassportResult.html" class="inline-flex self-start items-center justify-center gap-2 px-5 py-2.5 rounded-md bg-primary text-on-primary hover:bg-secondary transition-colors duration-state-change">
+                <span class="font-label text-label-lg" data-design-text-token="label-lg">Open Public Passport</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- Feedback / Error Preview State -->
+          <div id="verify-error" class="hidden rounded-md bg-danger-soft border border-danger p-4 flex items-start gap-3" role="alert">
+            <span class="material-symbols-outlined text-on-danger-soft" aria-hidden="true">error</span>
+            <div class="flex flex-col gap-0.5">
+              <span class="font-label text-label-md text-on-danger-soft" data-design-text-token="label-md">Invalid VIN Format</span>
+              <span class="font-body text-body-sm text-on-danger-soft" data-design-text-token="body-sm">A standard VIN must be exactly 17 alphanumeric characters and cannot contain I, O, or Q.</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Guidance & Privacy Notice -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-lg">
+          <article class="bg-surface border border-border rounded-lg p-6 flex flex-col gap-2">
+            <div class="flex items-center gap-2 text-primary">
+              <span class="material-symbols-outlined" aria-hidden="true">help_outline</span>
+              <h2 class="font-title text-title-md" data-design-text-token="title-md">Where to Find a VIN</h2>
+            </div>
+            <p class="font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">
+              Check the lower-left corner of the windshield (visible from outside), the driver-side door jamb sticker, or the vehicle registration document.
+            </p>
+          </article>
+
+          <article class="bg-surface border border-border rounded-lg p-6 flex flex-col gap-2">
+            <div class="flex items-center gap-2 text-accent-dark">
+              <span class="material-symbols-outlined" aria-hidden="true">privacy_tip</span>
+              <h2 class="font-title text-title-md" data-design-text-token="title-md">Privacy &amp; Data Filtering Notice</h2>
+            </div>
+            <p class="font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">
+              Public lookup displays only permitted vehicle attributes and approved event summaries. Owner names, registration numbers, engine numbers, and uploaded evidence remain private.
+            </p>
+          </article>
+        </div>
+      </div>
+    </main>
+
+    <footer class="bg-surface border-t border-border py-8">
+      <div class="max-w-7xl mx-auto px-gutter-md lg:px-gutter-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-gutter-md">
+        <span class="font-label text-label-md text-on-surface-muted" data-design-text-token="label-md">Digital Vehicle Passport System (DVPS)</span>
+        <div class="flex flex-wrap items-center gap-gutter-lg">
+          <a href="../landing-page/LandingPage.html" class="font-body text-body-sm text-on-surface-muted hover:text-primary" data-design-text-token="body-sm">Home</a>
+          <a href="../how-it-works/HowItWorks.html" class="font-body text-body-sm text-on-surface-muted hover:text-primary" data-design-text-token="body-sm">How It Works</a>
+          <a href="../login/Login.html" class="font-body text-body-sm text-on-surface-muted hover:text-primary" data-design-text-token="body-sm">Login</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    function switchMode(mode) {
+      const vinPanel = document.getElementById('panel-vin');
+      const tokenPanel = document.getElementById('panel-token');
+      const tabVin = document.getElementById('tab-vin');
+      const tabToken = document.getElementById('tab-token');
+      if (mode === 'vin') {
+        vinPanel.classList.remove('hidden');
+        tokenPanel.classList.add('hidden');
+        tabVin.classList.add('text-primary', 'border-accent-dark');
+        tabVin.classList.remove('text-on-surface-muted', 'border-transparent');
+        tabToken.classList.remove('text-primary', 'border-accent-dark');
+        tabToken.classList.add('text-on-surface-muted', 'border-transparent');
+      } else {
+        tokenPanel.classList.remove('hidden');
+        vinPanel.classList.add('hidden');
+        tabToken.classList.add('text-primary', 'border-accent-dark');
+        tabToken.classList.remove('text-on-surface-muted', 'border-transparent');
+        tabVin.classList.remove('text-primary', 'border-accent-dark');
+        tabVin.classList.add('text-on-surface-muted', 'border-transparent');
+      }
+    }
+    function handleVerify(e) {
+      e.preventDefault();
+      const val = document.getElementById('vin-input').value.trim().toUpperCase();
+      const err = document.getElementById('verify-error');
+      if (val.length !== 17 || /[IOQ]/.test(val)) {
+        err.classList.remove('hidden');
+        return;
+      }
+      err.classList.add('hidden');
+      window.location.href = '../public-passport-result/PublicPassportResult.html';
+    }
+  </script>
+
+
+</body></html>

@@ -1,0 +1,236 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Submit Vehicle Event — DVPS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#10243A',
+        'on-primary': '#FFFFFF',
+        'primary-soft': '#EAF1FF',
+        'on-primary-soft': '#10243A',
+        'secondary': '#24364B',
+        'on-secondary': '#FFFFFF',
+        'accent': '#0D9488',
+        'accent-dark': '#0F766E',
+        'on-accent': '#1D1D1D',
+        'accent-soft': '#E6F7F5',
+        'on-accent-soft': '#003732',
+        'background': '#F5F7FA',
+        'on-background': '#172B3A',
+        'surface': '#FFFFFF',
+        'on-surface': '#172B3A',
+        'surface-subtle': '#EFF1F4',
+        'on-surface-muted': '#5B697D',
+        'border': '#E0E3E6',
+        'border-strong': '#C4C7CA',
+        'success': '#12883E',
+        'success-soft': '#DCFCE7',
+        'on-success-soft': '#14532D',
+        'warning': '#B36205',
+        'warning-soft': '#FEF3C7',
+        'on-warning-soft': '#78350F',
+        'danger': '#DC2626',
+        'danger-soft': '#FEE2E2',
+        'on-danger-soft': '#7F1D1D',
+        'info': '#2563EB',
+        'info-soft': '#DBEAFE',
+        'on-info-soft': '#1E3A8A',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '52px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['30px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Source+Code+Pro:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Left Role-Aware Sidebar (OWNER) -->
+    <aside class="w-64 bg-primary text-on-primary min-h-[1024px] shrink-0 hidden lg:flex flex-col justify-between border-r border-secondary" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="p-gutter-md flex flex-col gap-gutter-lg">
+        <a href="../landing-page/LandingPage.html" class="flex items-center gap-gutter-sm px-2 py-1">
+          <span class="w-8 h-8 rounded-md bg-accent text-on-accent flex items-center justify-center">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">verified_user</span>
+          </span>
+          <div class="flex flex-col">
+            <span class="font-headline text-title-md text-on-primary leading-tight" data-design-text-token="title-md">DVPS</span>
+            <span class="font-label text-label-sm text-primary-soft leading-none" data-design-text-token="label-sm">Owner Portal</span>
+          </div>
+        </a>
+
+        <nav aria-label="Owner navigation" class="flex flex-col gap-1">
+          <a href="../owner-dashboard/OwnerDashboard.html" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-primary-soft hover:bg-secondary hover:text-on-primary font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">dashboard</span>
+            <span data-design-text-token="label-lg">Dashboard</span>
+          </a>
+          <a href="../vehicle-passport-details/VehiclePassportDetails.html" class="flex items-center gap-3 px-3 py-2.5 rounded-md text-primary-soft hover:bg-secondary hover:text-on-primary font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">directions_car</span>
+            <span data-design-text-token="label-lg">My Vehicles</span>
+          </a>
+          <a href="SubmitVehicleEvent.html" class="flex items-center gap-3 px-3 py-2.5 rounded-md bg-secondary text-on-primary font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">add_circle</span>
+            <span data-design-text-token="label-lg">Submit Event</span>
+          </a>
+        </nav>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="h-16 bg-surface border-b border-border px-gutter-md lg:px-gutter-lg flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <a href="../owner-dashboard/OwnerDashboard.html" class="font-label text-label-md text-on-surface-muted hover:text-primary">Dashboard</a>
+          <span class="font-label text-label-md text-on-surface-muted">/</span>
+          <span class="font-label text-label-lg text-primary">Submit Vehicle Event</span>
+        </div>
+      </header>
+
+      <main class="flex-1 p-gutter-md lg:p-gutter-lg max-w-4xl w-full mx-auto flex flex-col gap-gutter-lg">
+        <div>
+          <h1 class="font-headline text-headline-lg text-primary" data-design-text-token="headline-lg">Submit Vehicle Lifecycle Event</h1>
+          <p class="font-body text-body-md text-on-surface-muted mt-1" data-design-text-token="body-md">
+            Submitted events enter the human review queue before approval and blockchain hash anchoring.
+          </p>
+        </div>
+
+        <form onsubmit="event.preventDefault(); document.getElementById(&#39;submit-success&#39;).classList.remove(&#39;hidden&#39;);" class="bg-surface border border-border rounded-xl p-6 flex flex-col gap-gutter-lg">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+            <label class="flex flex-col gap-1.5">
+              <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Select Vehicle</span>
+              <select class="w-full rounded-md border border-border-strong bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface focus:border-accent-dark focus:ring-2 focus:ring-accent-soft focus:outline-none">
+                <option>2020 Toyota Corolla (JTDBR32E720123456)</option>
+                <option>2022 Honda CR-V (2HKRW2H8XNH604912)</option>
+              </select>
+            </label>
+
+            <label class="flex flex-col gap-1.5">
+              <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Event Category</span>
+              <select class="w-full rounded-md border border-border-strong bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface focus:border-accent-dark focus:ring-2 focus:ring-accent-soft focus:outline-none">
+                <option>Maintenance</option>
+                <option>Mileage</option>
+                <option>Inspection</option>
+                <option>Ownership Status</option>
+              </select>
+            </label>
+
+            <label class="flex flex-col gap-1.5">
+              <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Event Date</span>
+              <input type="date" value="2026-12-08" class="w-full rounded-md border border-border-strong bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface focus:border-accent-dark focus:ring-2 focus:ring-accent-soft focus:outline-none">
+            </label>
+
+            <label class="flex flex-col gap-1.5">
+              <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Mileage (km)</span>
+              <input type="number" value="65200" placeholder="e.g. 65200" class="w-full rounded-md border border-border-strong bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface tabular-nums focus:border-accent-dark focus:ring-2 focus:ring-accent-soft focus:outline-none">
+            </label>
+          </div>
+
+          <label class="flex flex-col gap-1.5">
+            <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Location / Facility</span>
+            <input type="text" placeholder="e.g. Apex Auto Care — North Bay" class="w-full rounded-md border border-border-strong bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface focus:border-accent-dark focus:ring-2 focus:ring-accent-soft focus:outline-none">
+          </label>
+
+          <label class="flex flex-col gap-1.5">
+            <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Event Description</span>
+            <textarea rows="3" placeholder="Describe the maintenance, inspection, or ownership-status event..." class="w-full rounded-md border border-border-strong bg-surface px-3.5 py-2.5 font-body text-body-md text-on-surface focus:border-accent-dark focus:ring-2 focus:ring-accent-soft focus:outline-none"></textarea>
+          </label>
+
+          <!-- Evidence Upload -->
+          <div class="flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Supporting Evidence (Private Storage)</span>
+              <span class="font-body text-body-sm text-on-surface-muted" data-design-text-token="body-sm">PDF, JPEG, PNG · Max 5 files · 10 MB each</span>
+            </div>
+            <div class="border border-dashed border-border-strong rounded-lg bg-background p-6 flex flex-col items-center text-center gap-2">
+              <span class="material-symbols-outlined text-headline-md text-primary" aria-hidden="true">cloud_upload</span>
+              <p class="font-body text-body-md text-on-surface" data-design-text-token="body-md">Drag and drop invoices or inspection reports here</p>
+              <button type="button" class="mt-1 px-3.5 py-1.5 rounded-md bg-surface border border-border-strong font-label text-label-md text-on-surface hover:bg-surface-subtle">Browse Files</button>
+            </div>
+            <div class="p-3 rounded-md bg-surface border border-border flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-primary text-title-md" aria-hidden="true">picture_as_pdf</span>
+                <span class="font-body text-body-sm text-on-surface">service_receipt_dec2026.pdf (1.2 MB)</span>
+              </div>
+              <button type="button" class="font-label text-label-sm text-danger hover:underline">Remove</button>
+            </div>
+          </div>
+
+          <div id="submit-success" class="hidden rounded-md bg-success-soft border border-success p-4 flex items-center gap-3">
+            <span class="material-symbols-outlined text-on-success-soft" aria-hidden="true">check_circle</span>
+            <span class="font-body text-body-md text-on-success-soft">Event submitted successfully and queued for human review.</span>
+          </div>
+
+          <div class="pt-4 border-t border-border flex items-center justify-end gap-3">
+            <a href="../owner-dashboard/OwnerDashboard.html" class="px-4 py-2.5 rounded-md bg-surface border border-border-strong text-on-surface font-label text-label-lg hover:bg-surface-subtle">Cancel</a>
+            <button type="submit" class="px-5 py-2.5 rounded-md bg-primary text-on-primary font-label text-label-lg hover:bg-secondary">Submit for Review</button>
+          </div>
+        </form>
+      </main>
+    </div>
+  </div>
+
+
+</body></html>
