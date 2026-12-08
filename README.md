@@ -58,9 +58,11 @@ middleware for routes as they are added, and a rate limit of 120 requests per
 The authentication API provides `POST /api/auth/register`, `POST
 /api/auth/login`, `POST /api/auth/logout`, and `GET /api/auth/me`. Registration
 creates an active `OWNER` account. Passwords are bcrypt-hashed, and a signed
-15-minute JWT is stored in an HttpOnly, SameSite=Lax cookie. The API reloads
-account activation and roles from PostgreSQL for protected requests. Sign-out
-clears the browser cookie; any copied token expires within 15 minutes.
+15-minute JWT is stored in an HttpOnly cookie. The cookie uses SameSite=Lax in
+development and SameSite=None; Secure in production so credentialed requests
+work when the frontend and API are on different sites. The API reloads account
+activation and roles from PostgreSQL for protected requests. Sign-out clears
+the browser cookie; any copied token expires within 15 minutes.
 Authenticated users can update their own name and phone with `PATCH
 /api/auth/me`.
 
@@ -73,8 +75,12 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'
 Production startup requires `JWT_SECRET` with at least 32 characters. Local
 development generates an ephemeral secret when none is set, so sessions end
 when the backend restarts. Never expose this secret through a `VITE_` variable.
-Deploy the frontend and API on the same site so the `SameSite=Lax` session
-cookie is sent on credentialed API requests.
+For deployment, set backend `FRONTEND_URL` to the exact public frontend origin
+and set frontend `VITE_API_URL` to the backend API URL ending in `/api`. The
+backend enables credentialed CORS only for `FRONTEND_URL`; the frontend API
+client sends cookies with requests. Prefer serving the frontend and API on the
+same site. Cross-site cookies require browser third-party-cookie support and
+may be blocked by browser privacy settings.
 The authentication endpoints have separate limits of five registration or
 login attempts per 15 minutes, in addition to the general API limit.
 

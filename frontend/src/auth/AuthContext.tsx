@@ -7,6 +7,7 @@ import {
 import type { ReactNode } from 'react'
 import { AuthContext } from './auth-context'
 import type { AuthContextValue } from './auth-context'
+import { AUTHENTICATION_REQUIRED_EVENT } from '../services/api'
 import {
   getCurrentUser,
   registerAccount,
@@ -35,6 +36,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
+    const handleAuthenticationRequired = () => {
+      setUser(null)
+      setLoadError(null)
+      setLoading(false)
+    }
+
+    window.addEventListener(
+      AUTHENTICATION_REQUIRED_EVENT,
+      handleAuthenticationRequired,
+    )
+
     let active = true
     void getCurrentUser()
       .then(
@@ -55,6 +67,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => {
       active = false
+      window.removeEventListener(
+        AUTHENTICATION_REQUIRED_EVENT,
+        handleAuthenticationRequired,
+      )
     }
   }, [])
 

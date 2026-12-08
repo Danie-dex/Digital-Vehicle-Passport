@@ -7,7 +7,7 @@
     "dev": "node --watch src/server.ts",
     "build": "npm run db:generate && tsc -p tsconfig.json",
     "start": "node dist/server.js",
-    "test": "node --test src/app.test.ts src/events/canonical-event.test.ts",
+    "test": "node --test src/app.test.ts src/auth/session-cookie.test.ts src/events/canonical-event.test.ts",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
     "db:migrate": "prisma migrate dev --name init",

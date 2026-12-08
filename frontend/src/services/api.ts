@@ -7,6 +7,23 @@ export const apiClient = axios.create({
   withCredentials: true,
 })
 
+export const AUTHENTICATION_REQUIRED_EVENT = 'dvp:authentication-required'
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error: unknown) => {
+    if (
+      axios.isAxiosError(error) &&
+      error.response?.status === 401 &&
+      typeof window !== 'undefined'
+    ) {
+      window.dispatchEvent(new Event(AUTHENTICATION_REQUIRED_EVENT))
+    }
+
+    return Promise.reject(error)
+  },
+)
+
 export function getApiErrorMessage(error: unknown, fallback: string): string {
   if (!axios.isAxiosError(error)) {
     return fallback

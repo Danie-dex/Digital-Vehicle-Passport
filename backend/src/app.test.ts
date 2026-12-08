@@ -43,6 +43,7 @@ test('health endpoint reports API and database state without claiming an unconne
     response.headers.get('access-control-allow-origin'),
     'http://localhost:5173',
   )
+  assert.equal(response.headers.get('access-control-allow-credentials'), 'true')
   assert.equal(
     body.data.status === 'ok',
     body.data.database.status === 'connected' &&
@@ -118,6 +119,14 @@ test(
       const currentUserBody = await currentUserResponse.json()
       assert.equal(currentUserResponse.status, 200)
       assert.equal(currentUserBody.data.user.id, userId)
+
+      const dashboardResponse = await fetch(`${apiUrl}/dashboard/statistics`, {
+        headers: { Cookie: sessionCookie ?? '' },
+      })
+      const dashboardBody = await dashboardResponse.json()
+      assert.equal(dashboardResponse.status, 200)
+      assert.equal(dashboardBody.success, true)
+      assert.equal(typeof dashboardBody.data.statistics.totalVehicles, 'number')
 
       const profileResponse = await fetch(`${apiUrl}/auth/me`, {
         method: 'PATCH',
@@ -283,6 +292,10 @@ test(
 
       const unauthenticatedResponse = await fetch(`${apiUrl}/auth/me`)
       assert.equal(unauthenticatedResponse.status, 401)
+      const unauthenticatedDashboardResponse = await fetch(
+        `${apiUrl}/dashboard/statistics`,
+      )
+      assert.equal(unauthenticatedDashboardResponse.status, 401)
     } finally {
       if (targetUserId) {
         await prisma.auditLog.deleteMany({

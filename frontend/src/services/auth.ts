@@ -40,18 +40,28 @@ export async function registerAccount(input: {
   email: string
   password: string
 }): Promise<AuthUser> {
-  const response = await apiClient.post<AuthResponse>('/auth/register', input)
-  return response.data.data.user
+  await apiClient.post<AuthResponse>('/auth/register', input)
+  return requireEstablishedSession()
 }
 
 export async function signIn(input: {
   email: string
   password: string
 }): Promise<AuthUser> {
-  const response = await apiClient.post<AuthResponse>('/auth/login', input)
-  return response.data.data.user
+  await apiClient.post<AuthResponse>('/auth/login', input)
+  return requireEstablishedSession()
 }
 
 export async function signOut(): Promise<void> {
   await apiClient.post('/auth/logout')
+}
+
+async function requireEstablishedSession(): Promise<AuthUser> {
+  const user = await getCurrentUser()
+  if (!user) {
+    throw new Error(
+      'Sign-in succeeded, but the session could not be established. Check the API cookie configuration and try again.',
+    )
+  }
+  return user
 }

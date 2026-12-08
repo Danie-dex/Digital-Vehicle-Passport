@@ -14,6 +14,7 @@ import {
   AUTH_COOKIE_NAME,
   createSessionToken,
 } from '../auth/session-token.ts'
+import { getSessionCookieOptions } from '../auth/session-cookie.ts'
 import { ApiError } from '../errors/api-error.ts'
 import {
   requireAuthentication,
@@ -27,12 +28,7 @@ import { env } from '../config/env.ts'
 const router = Router()
 const registerRateLimit = createApiRateLimiter({ limit: 5 })
 const loginRateLimit = createApiRateLimiter({ limit: 5 })
-const cookieOptions = {
-  httpOnly: true,
-  secure: env.NODE_ENV === 'production',
-  sameSite: 'lax' as const,
-  path: '/api',
-}
+const cookieOptions = getSessionCookieOptions(env.NODE_ENV === 'production')
 
 router.post(
   '/register',
