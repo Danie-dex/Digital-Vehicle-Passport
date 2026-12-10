@@ -4,13 +4,19 @@ import {
   CarFront,
   ClipboardCheck,
   FileCheck2,
-  FileX2,
+  TriangleAlert,
   Users,
 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { PageHeader } from '../components/shared/PageHeader'
 import { getApiErrorMessage } from '../services/api'
 import { getAdminOverview } from '../services/admin'
-import type { AdminOverview } from '../services/admin'
+import { listAuditRecords } from '../services/admin'
+import { getContributorApplications } from '../services/contributors'
+import type { AdminContributorApplication } from '../services/contributors'
+import { getDashboardStatistics } from '../services/dashboard'
+import type { AdminOverview, AuditRecord } from '../services/admin'
+import type { DashboardStatistics } from '../services/dashboard'
 
 const metrics = [
   {
@@ -27,52 +33,61 @@ const metrics = [
   },
   {
     key: 'pendingContributorApplications',
-    label: 'Pending applications',
-    description: 'Contributor applications awaiting review',
+    label: 'Contributor Applications',
+    descriptionKey: 'approvedContributorApplications',
+    description: 'approved contributors',
     icon: Activity,
   },
   {
-    key: 'approvedContributorApplications',
-    label: 'Approved contributors',
-    description: 'Applications with active approval',
-    icon: FileCheck2,
-  },
-  {
     key: 'pendingSubmissions',
-    label: 'Pending submissions',
+    label: 'Pending Event Reviews',
     description: 'Lifecycle events awaiting review',
     icon: ClipboardCheck,
   },
   {
-    key: 'approvedSubmissions',
-    label: 'Approved submissions',
-    description: 'Reviewed and accepted lifecycle events',
-    icon: FileCheck2,
+    key: 'mileageAlerts',
+    label: 'Open Mileage Anomalies',
+    description: 'Open or under-review mileage alerts',
+    icon: TriangleAlert,
   },
   {
-    key: 'rejectedSubmissions',
-    label: 'Rejected submissions',
-    description: 'Lifecycle events declined by reviewers',
-    icon: FileX2,
+    key: 'integrityChecks',
+    label: 'Anchored Records',
+    description: 'Confirmed blockchain anchors',
+    icon: FileCheck2,
   },
 ] satisfies {
-  key: keyof AdminOverview
+  key: keyof AdminOverview | keyof DashboardStatistics
   label: string
   description: string
+  descriptionKey?: keyof AdminOverview
   icon: typeof Users
 }[]
 
 export function AdminOverviewPage() {
   const [overview, setOverview] = useState<AdminOverview | null>(null)
+  const [statistics, setStatistics] = useState<DashboardStatistics | null>(null)
+  const [pendingApplications, setPendingApplications] = useState<
+    AdminContributorApplication[]
+  >([])
+  const [recentAudit, setRecentAudit] = useState<AuditRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
-    void getAdminOverview()
-      .then((result) => {
+    void Promise.all([
+      getAdminOverview(),
+      getDashboardStatistics(),
+      getContributorApplications({ page: 1, limit: 5, status: 'PENDING' }),
+      listAuditRecords({ page: 1, limit: 5 }),
+    ])
+      .then(([result, dashboard, applications, audit]) => {
         if (active) {
           setOverview(result)
+          setStatistics(dashboard)
+          setPendingApplications(applications.applications)
+          setRecentAudit(audit.records)
           setError(null)
         }
       })
@@ -92,8 +107,8 @@ export function AdminOverviewPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Administrator workspace"
-        title="Overview"
+        eyebrow="Platform governance"
+        title="Administrator Overview"
         description="Live database-backed totals for users, vehicles, applications, and lifecycle submissions."
       />
       {error && (
@@ -105,24 +120,146 @@ export function AdminOverviewPage() {
         </p>
       )}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {metrics.map(({ key, label, description, icon: Icon }) => (
-          <section
-            className="rounded-xl border border-slate-800 bg-slate-900/60 p-5"
-            key={key}
-          >
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-sm font-medium text-slate-400">{label}</p>
-              <span className="grid size-9 place-items-center rounded-lg bg-slate-800 text-cyan-300">
-                <Icon aria-hidden="true" size={18} />
-              </span>
-            </div>
-            <p className="mt-5 text-3xl font-semibold text-white">
-              {loading ? '...' : error ? '—' : overview?.[key] ?? 0}
-            </p>
-            <p className="mt-2 text-xs leading-5 text-slate-500">{description}</p>
-          </section>
-        ))}
+        {metrics.map(
+          ({ key, label, description, descriptionKey, icon: Icon }) => {
+            const value =
+              key in (overview ?? {})
+                ? overview?.[key as keyof AdminOverview]
+                : statistics?.[key as keyof DashboardStatistics]
+            const secondaryValue = descriptionKey
+              ? overview?.[descriptionKey]
+              : null
+            return (
+              <section
+                className="flex items-center justify-between rounded-lg border border-border bg-surface p-5"
+                key={key}
+              >
+                <div>
+                  <p className="text-label-md font-medium text-on-surface-muted">
+                    {label}
+                  </p>
+                  <p className="mt-1 text-headline-lg font-bold tabular-nums text-primary">
+                    {loading ? '...' : error ? '—' : value ?? 0}
+                    {key === 'pendingContributorApplications' && ' Pending'}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <span className="grid size-9 place-items-center rounded-lg bg-accent-soft text-accent-dark">
+                    <Icon aria-hidden="true" size={18} />
+                  </span>
+                  <p className="mt-2 text-body-sm text-on-surface-muted">
+                    {secondaryValue !== null && secondaryValue !== undefined
+                      ? `${secondaryValue} ${description}`
+                      : description}
+                  </p>
+                </div>
+              </section>
+            )
+          },
+        )}
       </div>
+      <section className="mt-6 overflow-hidden rounded-xl border border-border bg-surface">
+        <div className="flex items-center justify-between border-b border-border p-5">
+          <h2 className="text-title-lg font-semibold text-primary">
+            Pending Contributor Applications
+          </h2>
+          <Link
+            className="text-label-lg font-medium text-accent-dark hover:underline"
+            to="/admin/contributors"
+          >
+            View all
+          </Link>
+        </div>
+        {loading ? (
+          <p className="p-5 text-body-sm text-on-surface-muted">
+            Loading contributor applications…
+          </p>
+        ) : error ? (
+          <p className="p-5 text-body-sm text-danger" role="alert">
+            Unable to load contributor applications.
+          </p>
+        ) : pendingApplications.length === 0 ? (
+          <p className="p-5 text-body-sm text-on-surface-muted">
+            No contributor applications are awaiting review.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left">
+              <thead className="border-b border-border bg-surface-subtle">
+                <tr>
+                  <th className="px-4 py-3 text-label-md font-medium text-on-surface-muted">
+                    Organization
+                  </th>
+                  <th className="px-4 py-3 text-label-md font-medium text-on-surface-muted">
+                    Type
+                  </th>
+                  <th className="px-4 py-3 text-label-md font-medium text-on-surface-muted">
+                    Status
+                  </th>
+                  <th className="px-4 py-3 text-label-md font-medium text-on-surface-muted">
+                    Action
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {pendingApplications.map((application) => (
+                  <tr key={application.id}>
+                    <td className="px-4 py-3.5 text-body-md text-on-surface">
+                      {application.organizationName}
+                    </td>
+                    <td className="px-4 py-3.5 text-body-sm text-on-surface-muted">
+                      {application.contributorType.replaceAll('_', ' ')}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <span className="rounded-full bg-warning-soft px-2.5 py-1 text-label-sm text-on-warning-soft">
+                        Pending
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <Link
+                        className="text-label-sm font-medium text-accent-dark hover:underline"
+                        to="/admin/contributors"
+                      >
+                        Review
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      <section className="mt-6 rounded-xl border border-border bg-surface p-5">
+        <h2 className="text-title-lg font-semibold text-primary">Recent Audit Log</h2>
+        {loading ? (
+          <p className="mt-3 text-body-sm text-on-surface-muted">
+            Loading recent administrative activity…
+          </p>
+        ) : error ? (
+          <p className="mt-3 text-body-sm text-danger" role="alert">
+            Unable to load recent administrative activity.
+          </p>
+        ) : recentAudit.length === 0 ? (
+          <p className="mt-3 text-body-sm text-on-surface-muted">
+            No administrative activity has been recorded.
+          </p>
+        ) : (
+          <ul className="mt-3 divide-y divide-border">
+            {recentAudit.map((record) => (
+              <li className="py-3" key={record.id}>
+                <p className="text-body-sm font-medium text-on-surface">
+                  {record.action.replaceAll('_', ' ')} · {record.entityType}
+                </p>
+                <p className="mt-1 font-mono text-mono-sm text-on-surface-muted">
+                  {new Date(record.createdAt).toLocaleString()} ·{' '}
+                  {record.actor?.fullName ?? 'System'}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </>
   )
 }
