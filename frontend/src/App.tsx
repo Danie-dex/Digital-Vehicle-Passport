@@ -1,204 +1,201 @@
-import { Link, Navigate, Outlet, Route, Routes } from 'react-router-dom'
-import { AuthProvider } from './auth/AuthContext'
-import { useAuth } from './auth/useAuth'
-import { AppLayout } from './components/layout/AppLayout'
-import { AdminLayout } from './components/layout/AdminLayout'
+import { BrowserRouter, Link, Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
+import { WorkspaceLayout } from './components/WorkspaceLayout';
+import HomePage from './pages/HomePage';
+import HowItWorksPage from './pages/HowItWorksPage';
+import VerifyPage, { VerifyContent } from './pages/VerifyPage';
+import { AdminLoginPage, AuthPage } from './pages/AuthPages';
+import DashboardPage from './pages/DashboardPage';
+import { NewVehiclePage, VehicleDetailPage, VehiclesPage } from './pages/VehiclePages';
 import {
-  PublicLandingPage,
-  PublicSiteFooter,
-  PublicSiteHeader,
-} from './components/landing/PublicLandingPage'
-import { HowItWorksPage } from './pages/HowItWorksPage'
-import { AdminOverviewPage } from './pages/AdminOverviewPage'
-import { AdminLoginPage } from './pages/AdminLoginPage'
-import {
-  AuditLogPage,
-  ContributorManagementPage,
-  ContributorApplicationPage,
-  DashboardPage,
-  EventSubmissionPage,
+  ContributorApplyPage,
+  NewEventPage,
   ReviewQueuePage,
-  SignInPage,
-  UserManagementPage,
-  VehiclePassportPage,
-  VehicleRegistrationPage,
-  VehiclesPage,
-  VerificationPage,
-} from './pages/WorkspacePages'
-import type { AuthRole } from './services/auth'
+} from './pages/EventAndReviewPages';
+import {
+  AdminAuditPage,
+  AdminContributorsPage,
+  AdminOverviewPage,
+  AdminUsersPage,
+} from './pages/AdminPages';
+import type { UserRole } from './types/dvp';
 
-function NotFoundPage() {
-  return (
-    <main className="grid min-h-screen place-items-center bg-slate-950 px-6 text-center text-slate-100">
-      <div>
-        <h1 className="text-4xl font-semibold text-white">Page not found</h1>
-        <Link className="mt-5 inline-block text-cyan-300 hover:text-cyan-200" to="/">
-          Return to the home page
-        </Link>
-      </div>
-    </main>
-  )
-}
-
-function PublicVerificationPage() {
-  return (
-    <div className="public-site min-h-screen">
-      <PublicSiteHeader />
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-10">
-        <VerificationPage />
-      </main>
-      <PublicSiteFooter />
-    </div>
-  )
-}
-
-function VerificationRoute() {
-  const { user, loading } = useAuth()
-
-  if (loading && !user) {
-    return <AuthStatusPage message="Checking your sign-in…" />
-  }
-
-  return user ? <AppLayout /> : <PublicVerificationPage />
-}
-
-function RequireAuthentication() {
-  const { user, loading, loadError, refresh } = useAuth()
-
-  if (loading && !user) {
-    return <AuthStatusPage message="Checking your sign-in…" />
-  }
-  if (loadError && !user) {
-    return (
-      <AuthStatusPage
-        action={refresh}
-        message={loadError}
-        title="Unable to check your sign-in"
-      />
-    )
-  }
-  if (!user) {
-    return <Navigate replace to="/login" />
-  }
-
-  return <Outlet />
-}
-
-function RequireRoles({ roles }: { roles: AuthRole[] }) {
-  const { user } = useAuth()
-  if (!user) {
-    return <Navigate replace to="/login" />
-  }
-  if (!roles.some((role) => user.roles.includes(role))) {
-    return <AuthStatusPage message="Your account does not have access to this area." title="Access denied" />
-  }
-  return <Outlet />
-}
-
-function RequireAdmin() {
-  const { user, loading } = useAuth()
-  if (loading && !user) {
-    return <AuthStatusPage message="Checking your administrator session…" />
-  }
-  if (!user) {
-    return <Navigate replace to="/admin/login" />
-  }
-  if (!user.roles.includes('ADMIN')) {
-    return <Navigate replace to="/admin/login" />
-  }
-  return <Outlet />
-}
-
-function AuthStatusPage({
+function StatusCard({
+  title,
   message,
-  title = 'Loading your account',
   action,
 }: {
-  message: string
-  title?: string
-  action?: () => Promise<void>
+  title: string;
+  message: string;
+  action?: () => void;
 }) {
   return (
-    <main className="grid min-h-screen place-items-center bg-slate-950 px-6 text-slate-100">
-      <section className="max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-7 text-center">
-        <h1 className="text-xl font-semibold text-white">{title}</h1>
-        <p className="mt-3 text-sm text-slate-400">{message}</p>
+    <main className="grid min-h-screen place-items-center bg-canvas px-6 text-ink">
+      <section className="max-w-md rounded-xl border border-hairline bg-surface p-7 text-center">
+        <h1 className="font-display text-xl font-semibold text-ink">{title}</h1>
+        <p className="mt-2.5 text-sm leading-6 text-muted">{message}</p>
         {action && (
           <button
-            className="mt-5 rounded-md bg-primary px-4 py-2 font-semibold text-on-primary"
-            onClick={() => void action()}
             type="button"
+            onClick={action}
+            className="mt-5 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
           >
             Try again
           </button>
         )}
       </section>
     </main>
-  )
+  );
 }
 
-function App() {
+function VerifyRouteShell() {
+  const { user, loading } = useAuth();
+  if (loading && !user) {
+    return <StatusCard title="Loading passport" message="Checking session status…" />;
+  }
+  if (user) {
+    return <WorkspaceLayout />;
+  }
+  return <VerifyPage />;
+}
+
+function VerifyRouteOutlet() {
+  const { user } = useAuth();
+  return user ? <VerifyContent embedded /> : null;
+}
+
+function RequireAuth() {
+  const { user, loading, loadError, refresh } = useAuth();
+  if (loading && !user) {
+    return <StatusCard title="Loading account" message="Checking your sign-in…" />;
+  }
+  if (loadError && !user) {
+    return (
+      <StatusCard
+        title="Unable to verify sign-in"
+        message={loadError}
+        action={() => void refresh()}
+      />
+    );
+  }
+  return user ? <Outlet /> : <Navigate to="/login" replace />;
+}
+
+function RequireRoles({ roles }: { roles: UserRole[] }) {
+  const { user } = useAuth();
+  if (!user) return <Navigate to="/login" replace />;
+  return roles.some((r) => user.roles.includes(r)) ? (
+    <Outlet />
+  ) : (
+    <StatusCard
+      title="Access restricted"
+      message="Your current account role does not have access to this workspace area."
+    />
+  );
+}
+
+function RequireAdmin() {
+  const { user, loading } = useAuth();
+  if (loading && !user) {
+    return (
+      <StatusCard
+        title="Loading administrator console"
+        message="Checking administrator session…"
+      />
+    );
+  }
+  return user && user.roles.includes('ADMIN') ? (
+    <Outlet />
+  ) : (
+    <Navigate to="/admin/login" replace />
+  );
+}
+
+function NotFoundPage() {
   return (
-    <AuthProvider>
-      <Routes>
-        <Route element={<PublicLandingPage />} path="/" />
-        <Route element={<HowItWorksPage />} path="/how-it-works" />
-        <Route element={<SignInPage mode="login" />} path="/login" />
-        <Route element={<SignInPage mode="register" />} path="/register" />
-        <Route element={<AdminLoginPage />} path="/admin/login" />
-        <Route element={<VerificationRoute />}>
-          <Route element={<VerificationPage />} path="/verify" />
-          <Route element={<VerificationPage />} path="/verify/:token" />
-        </Route>
-        <Route element={<RequireAuthentication />}>
-          <Route element={<AppLayout />}>
-            <Route element={<DashboardPage />} path="/dashboard" />
-            <Route element={<RequireRoles roles={['OWNER', 'ADMIN']} />}>
-              <Route element={<VehiclesPage />} path="/vehicles" />
-              <Route element={<VehicleRegistrationPage />} path="/vehicles/new" />
-              <Route element={<VehiclePassportPage />} path="/vehicles/:vehicleId" />
-            </Route>
-            <Route element={<RequireRoles roles={['VISITOR', 'OWNER', 'CONTRIBUTOR']} />}>
-              <Route
-                element={<ContributorApplicationPage />}
-                path="/contributor/apply"
-              />
-            </Route>
-            <Route element={<RequireRoles roles={['OWNER', 'CONTRIBUTOR', 'ADMIN']} />}>
-              <Route element={<EventSubmissionPage />} path="/events/new" />
-            </Route>
-            <Route element={<RequireRoles roles={['OWNER', 'ADMIN']} />}>
-              <Route
-                element={<EventSubmissionPage />}
-                path="/vehicles/:vehicleId/events/new"
-              />
-            </Route>
-            <Route element={<RequireRoles roles={['REVIEWER', 'ADMIN']} />}>
-              <Route element={<ReviewQueuePage />} path="/review/events" />
-            </Route>
-          </Route>
-        </Route>
-        <Route element={<RequireAdmin />}>
-          <Route element={<AdminLayout />}>
-            <Route element={<AdminOverviewPage />} path="/admin/overview" />
-            <Route
-              element={<ContributorManagementPage />}
-              path="/admin/contributors"
-            />
-            <Route element={<ReviewQueuePage />} path="/admin/reviews" />
-            <Route element={<VehiclesPage />} path="/admin/vehicles" />
-            <Route
-              element={<VehiclePassportPage />}
-              path="/admin/vehicles/:vehicleId"
-            />
-            <Route element={<UserManagementPage />} path="/admin/users" />
-            <Route element={<AuditLogPage />} path="/admin/audit" />
-          </Route>
-        </Route>
-        <Route element={<NotFoundPage />} path="*" />
-      </Routes>
-    </AuthProvider>
-  )
+    <main className="grid min-h-screen place-items-center bg-canvas px-6 text-center text-ink">
+      <div>
+        <p className="font-mono text-sm font-medium text-accent">404</p>
+        <h1 className="mt-2 font-display text-3xl font-semibold text-ink">Page not found</h1>
+        <p className="mt-2 text-sm text-muted">
+          The requested vehicle passport or workspace page does not exist.
+        </p>
+        <Link
+          to="/"
+          className="mt-5 inline-flex rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent-hover"
+        >
+          Return to home page
+        </Link>
+      </div>
+    </main>
+  );
 }
 
-export default App
+export default function App() {
+  return (
+    <ThemeProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/how-it-works" element={<HowItWorksPage />} />
+            <Route path="/login" element={<AuthPage mode="login" />} />
+            <Route path="/register" element={<AuthPage mode="register" />} />
+            <Route path="/admin/login" element={<AdminLoginPage />} />
+
+            {/* Public or Signed-In Verify */}
+            <Route element={<VerifyRouteShell />}>
+              <Route path="/verify" element={<VerifyRouteOutlet />} />
+              <Route path="/verify/:token" element={<VerifyRouteOutlet />} />
+            </Route>
+
+            {/* Authenticated Workspace */}
+            <Route element={<RequireAuth />}>
+              <Route element={<WorkspaceLayout />}>
+                <Route path="/dashboard" element={<DashboardPage />} />
+
+                <Route element={<RequireRoles roles={['OWNER', 'ADMIN']} />}>
+                  <Route path="/vehicles" element={<VehiclesPage />} />
+                  <Route path="/vehicles/new" element={<NewVehiclePage />} />
+                  <Route path="/vehicles/:vehicleId" element={<VehicleDetailPage />} />
+                </Route>
+
+                <Route element={<RequireRoles roles={['VISITOR', 'OWNER', 'CONTRIBUTOR']} />}>
+                  <Route path="/contributor/apply" element={<ContributorApplyPage />} />
+                </Route>
+
+                <Route element={<RequireRoles roles={['OWNER', 'CONTRIBUTOR', 'ADMIN']} />}>
+                  <Route path="/events/new" element={<NewEventPage />} />
+                </Route>
+
+                <Route element={<RequireRoles roles={['OWNER', 'ADMIN']} />}>
+                  <Route path="/vehicles/:vehicleId/events/new" element={<NewEventPage />} />
+                </Route>
+
+                <Route element={<RequireRoles roles={['REVIEWER', 'ADMIN']} />}>
+                  <Route path="/review/events" element={<ReviewQueuePage />} />
+                </Route>
+              </Route>
+            </Route>
+
+            {/* Admin Console */}
+            <Route element={<RequireAdmin />}>
+              <Route element={<WorkspaceLayout isAdminShell />}>
+                <Route path="/admin/overview" element={<AdminOverviewPage />} />
+                <Route path="/admin/contributors" element={<AdminContributorsPage />} />
+                <Route path="/admin/reviews" element={<ReviewQueuePage />} />
+                <Route path="/admin/vehicles" element={<VehiclesPage />} />
+                <Route path="/admin/vehicles/:vehicleId" element={<VehicleDetailPage />} />
+                <Route path="/admin/users" element={<AdminUsersPage />} />
+                <Route path="/admin/audit" element={<AdminAuditPage />} />
+              </Route>
+            </Route>
+
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    </ThemeProvider>
+  );
+}

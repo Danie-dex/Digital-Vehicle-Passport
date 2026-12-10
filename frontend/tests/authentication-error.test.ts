@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { shouldInvalidateAuthentication } from '../src/auth/authentication-error.ts'
+import { shouldInvalidateAuthentication } from '../src/lib/authentication-error.ts'
 
 test('a protected endpoint 401 invalidates the session', () => {
   assert.equal(shouldInvalidateAuthentication(401, false), true)

@@ -1,166 +1,176 @@
-import { ArrowRight, Check, Database, Fingerprint, LockKeyhole, ShieldCheck } from 'lucide-react'
-import { Link } from 'react-router-dom'
-import { PublicSiteFooter, PublicSiteHeader } from '../components/landing/PublicLandingPage'
-import { ButtonLink } from '../components/shared/ButtonLink'
-import { SurfaceCard } from '../components/shared/SurfaceCard'
+import { Link } from 'react-router-dom';
+import { ArrowRight, CheckCircle2, Info, Lock, ShieldCheck } from 'lucide-react';
+import { PublicLayout } from '../components/PublicLayout';
 
-const steps = [
+const PROCESS_STEPS = [
   {
+    number: '01',
     title: 'Register a vehicle by VIN',
     description:
-      'An owner creates an account and registers a vehicle using its vehicle identification number to establish a unique digital passport.',
+      'An owner creates an account and registers a vehicle using its 17-character vehicle identification number to establish a unique digital passport.',
   },
   {
+    number: '02',
     title: 'Submit lifecycle records',
     description:
-      'Owners and approved contributors submit maintenance, mileage, inspection, or ownership-status events with private supporting evidence.',
+      'Owners and approved contributors submit maintenance, mileage, inspection, or ownership-status events alongside private supporting invoices and photographs.',
   },
   {
+    number: '03',
     title: 'Review the submitted evidence',
     description:
-      'An authorized reviewer checks the event and evidence, considers mileage history, and records an approval or a rejection reason.',
+      'An authorized reviewer inspects the event and supporting files, evaluates odometer progression, and records an approval or an explicit rejection reason.',
   },
   {
+    number: '04',
     title: 'Anchor approved record integrity',
     description:
-      'The backend can hash an approved record and anchor that hash with a minimal reference. Personal information and evidence stay off-chain.',
+      'The backend hashes the approved record canonically with SHA-256 and anchors that digest on-chain. Personal details and evidence files remain off-chain.',
   },
   {
+    number: '05',
     title: 'Verify the public passport',
     description:
-      'Anyone can look up the privacy-filtered vehicle history by VIN or public passport link and see the integrity status of approved events.',
+      'Anyone can look up the privacy-filtered vehicle history by VIN or passport QR link and inspect the cryptographic integrity status of each approved event.',
   },
-]
+];
 
-const privateRecords = [
-  'Owner identity and contact information',
-  'Registration and engine numbers',
-  'Uploaded invoices, reports, and photographs',
+const PRIVATE_ITEMS = [
+  'Owner identity, email, and contact information',
+  'Registration plates and engine serial numbers',
+  'Uploaded invoices, diagnostic PDFs, and photographs',
   'Internal reviewer notes and rejection reasons',
-]
+];
 
-const anchoredRecords = [
-  'Cryptographic hash of an approved event',
-  'Minimal non-personal event reference',
-  'Anchor and confirmation details when available',
-]
+const CHAIN_ITEMS = [
+  'Canonical SHA-256 cryptographic hash of an approved event',
+  'Minimal non-personal event reference identifier',
+  'Blockchain transaction hash and block confirmation number',
+];
 
-export function HowItWorksPage() {
+export default function HowItWorksPage() {
   return (
-    <div className="public-site min-h-screen">
-      <PublicSiteHeader />
-      <main className="mx-auto flex max-w-5xl flex-col gap-gutter-xl px-gutter-md py-section lg:px-gutter-xl">
-        <header className="max-w-3xl">
-          <p className="font-label text-label-sm uppercase tracking-wide text-accent-dark">
-            A traceable vehicle history
+    <PublicLayout>
+      <main className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-10 lg:py-16">
+        <header className="max-w-3xl border-b border-hairline pb-8">
+          <p className="text-xs font-medium tracking-wide text-accent">
+            Traceable vehicle history
           </p>
-          <h1 className="mt-2 font-headline text-headline-lg text-primary sm:text-display-lg-mobile">
+          <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-ink sm:text-4xl text-balance">
             How the Digital Vehicle Passport works
           </h1>
-          <p className="mt-4 font-body text-body-lg leading-7 text-on-surface-muted">
-            DVPS combines private vehicle record management with cryptographic
-            blockchain anchoring to make approved lifecycle events traceable and
-            tamper-evident.
+          <p className="mt-4 text-base leading-7 text-muted">
+            DVPS separates private record management from public cryptographic integrity verification—allowing vehicle histories to remain auditable without exposing owner data.
           </p>
         </header>
 
-        <section aria-label="Digital vehicle passport process" className="grid gap-gutter-md">
-          {steps.map((step, index) => (
-            <SurfaceCard
-              className="flex flex-col gap-gutter-md sm:flex-row sm:items-start"
-              key={step.title}
+        {/* 5-step editorial workflow */}
+        <section aria-label="Passport workflow steps" className="mt-10 divide-y divide-hairline border-b border-hairline">
+          {PROCESS_STEPS.map((step) => (
+            <div
+              key={step.number}
+              className="grid grid-cols-1 gap-3 py-6 sm:grid-cols-[80px_1fr] sm:items-baseline"
             >
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary font-mono text-mono-md text-on-primary">
-                {index + 1}
+              <span className="font-mono text-sm font-medium text-accent tabular-nums">
+                {step.number}.
               </span>
               <div>
-                <h2 className="font-title text-title-lg text-primary">{step.title}</h2>
-                <p className="mt-2 font-body text-body-md leading-6 text-on-surface-muted">
-                  {step.description}
-                </p>
+                <h2 className="font-display text-lg font-semibold text-ink">
+                  {step.title}
+                </h2>
+                <p className="mt-1.5 text-sm leading-6 text-muted">{step.description}</p>
               </div>
-            </SurfaceCard>
+            </div>
           ))}
         </section>
 
-        <aside className="flex gap-3 rounded-lg border border-info bg-info-soft p-5 text-on-info-soft">
-          <ShieldCheck aria-hidden="true" className="mt-0.5 shrink-0" size={21} />
+        {/* Honest epistemic callout (all-around hairline border, no thick left bar) */}
+        <aside className="mt-10 flex items-start gap-3.5 rounded-xl border border-hairline bg-subtle p-6">
+          <Info size={20} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />
           <div>
-            <h2 className="font-title text-title-md">
+            <h2 className="font-display text-base font-semibold text-ink">
               What an integrity match proves
             </h2>
-            <p className="mt-2 font-body text-body-md leading-6">
-              A match indicates the record has not changed from its anchored
-              version. It does not independently prove that the original
-              information was factually true, verify ownership, or make DVPS an
-              official government vehicle registry.
+            <p className="mt-1.5 text-sm leading-6 text-muted">
+              A cryptographic match confirms that a record has not changed since its anchored version. It does not independently prove that the original submitted information was factually true, establish legal ownership, or replace an official government vehicle registry.
             </p>
           </div>
         </aside>
 
-        <section aria-label="Where vehicle passport data is stored" className="grid gap-gutter-md md:grid-cols-2">
-          <SurfaceCard>
-            <div className="flex items-center gap-2 text-primary">
-              <LockKeyhole aria-hidden="true" size={19} />
-              <h2 className="font-title text-title-md">Private registry</h2>
+        {/* Private Registry vs On-Chain Proof */}
+        <section aria-label="Data storage boundary" className="mt-10 grid gap-6 md:grid-cols-2">
+          <div className="rounded-xl border border-hairline bg-surface p-6">
+            <div className="flex items-center gap-2 text-ink">
+              <Lock size={18} className="text-accent" aria-hidden="true" />
+              <h2 className="font-display text-lg font-semibold">Private registry</h2>
             </div>
-            <p className="mt-2 font-body text-body-sm leading-5 text-on-surface-muted">
-              These details remain in protected application storage and are not
-              included in public verification.
+            <p className="mt-2 text-sm leading-6 text-muted">
+              Stored in protected application storage and excluded from all public VIN or QR lookups.
             </p>
-            <ul className="mt-4 space-y-3">
-              {privateRecords.map((record) => (
-                <li className="flex items-start gap-2 text-body-sm text-on-surface" key={record}>
-                  <Check aria-hidden="true" className="mt-0.5 shrink-0 text-success" size={16} />
-                  {record}
+            <ul className="mt-5 space-y-3 border-t border-hairline pt-4">
+              {PRIVATE_ITEMS.map((item) => (
+                <li key={item} className="flex items-start gap-2.5 text-sm text-ink">
+                  <CheckCircle2
+                    size={16}
+                    className="mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                    aria-hidden="true"
+                  />
+                  <span>{item}</span>
                 </li>
               ))}
             </ul>
-          </SurfaceCard>
-          <SurfaceCard>
-            <div className="flex items-center gap-2 text-accent-dark">
-              <Database aria-hidden="true" size={19} />
-              <h2 className="font-title text-title-md">Blockchain integrity proof</h2>
+          </div>
+
+          <div className="rounded-xl border border-hairline bg-surface p-6">
+            <div className="flex items-center gap-2 text-ink">
+              <ShieldCheck size={18} className="text-accent" aria-hidden="true" />
+              <h2 className="font-display text-lg font-semibold">Blockchain integrity proof</h2>
             </div>
-            <p className="mt-2 font-body text-body-sm leading-5 text-on-surface-muted">
-              Only a cryptographic proof and minimal reference are anchored; the
-              complete event and supporting documents remain off-chain.
+            <p className="mt-2 text-sm leading-6 text-muted">
+              Only a cryptographic digest and minimal reference are anchored; complete documents stay off-chain.
             </p>
-            <ul className="mt-4 space-y-3">
-              {anchoredRecords.map((record) => (
-                <li className="flex items-start gap-2 text-body-sm text-on-surface" key={record}>
-                  <Fingerprint aria-hidden="true" className="mt-0.5 shrink-0 text-accent-dark" size={16} />
-                  {record}
+            <ul className="mt-5 space-y-3 border-t border-hairline pt-4">
+              {CHAIN_ITEMS.map((item) => (
+                <li key={item} className="flex items-start gap-2.5 text-sm text-ink">
+                  <ShieldCheck
+                    size={16}
+                    className="mt-0.5 shrink-0 text-accent"
+                    aria-hidden="true"
+                  />
+                  <span>{item}</span>
                 </li>
               ))}
             </ul>
-          </SurfaceCard>
+          </div>
         </section>
 
-        <section className="flex flex-col items-start justify-between gap-gutter-md rounded-lg border border-border bg-surface p-6 sm:flex-row sm:items-center">
+        {/* Bottom action */}
+        <section className="mt-10 flex flex-col items-start justify-between gap-5 rounded-xl border border-hairline bg-surface p-6 sm:flex-row sm:items-center">
           <div>
-            <h2 className="font-title text-title-lg text-primary">
+            <h2 className="font-display text-lg font-semibold text-ink">
               Explore a public vehicle passport
             </h2>
-            <p className="mt-1 font-body text-body-md text-on-surface-muted">
-              No account is needed to verify a vehicle by VIN.
+            <p className="mt-1 text-sm text-muted">
+              No account is required to inspect approved lifecycle records by VIN.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
-            <ButtonLink to="/verify">
-              Verify a vehicle
-              <ArrowRight aria-hidden="true" size={17} />
-            </ButtonLink>
             <Link
-              className="inline-flex min-h-11 items-center justify-center rounded-md border border-border-strong px-4 py-2 font-label text-label-lg text-on-surface transition-colors hover:bg-surface-subtle"
-              to="/register"
+              to="/verify"
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover whitespace-nowrap shrink-0"
             >
-              Create an account
+              <span>Verify a vehicle</span>
+              <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+            <Link
+              to="/register"
+              className="inline-flex min-h-11 items-center rounded-lg border border-hairline-strong px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-subtle whitespace-nowrap shrink-0"
+            >
+              Create account
             </Link>
           </div>
         </section>
       </main>
-      <PublicSiteFooter />
-    </div>
-  )
+    </PublicLayout>
+  );
 }
