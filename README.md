@@ -19,7 +19,7 @@ npm ci
 npm run dev
 ```
 
-The frontend runs at <http://localhost:5173>. Set `VITE_API_URL` in the
+The frontend runs at <http://localhost:5173>. Set `VITE_API_BASE_URL` in the
 repository-root `.env` to override the default `http://localhost:5000/api`.
 Vite is configured to expose only `VITE_API_URL`; Supabase keys and database
 credentials remain server-side.
@@ -76,7 +76,7 @@ Production startup requires `JWT_SECRET` with at least 32 characters. Local
 development generates an ephemeral secret when none is set, so sessions end
 when the backend restarts. Never expose this secret through a `VITE_` variable.
 For deployment, set backend `FRONTEND_URL` to the exact public frontend origin
-and set frontend `VITE_API_URL` to the backend API URL ending in `/api`. The
+and set frontend `VITE_API_BASE_URL` to the backend API URL ending in `/api`. The
 backend enables credentialed CORS only for `FRONTEND_URL`; the frontend API
 client sends cookies with requests. Prefer serving the frontend and API on the
 same site. Cross-site cookies require browser third-party-cookie support and
