@@ -1,4 +1,11 @@
 import axios from 'axios'
+import { shouldInvalidateAuthentication } from '../auth/authentication-error'
+
+declare module 'axios' {
+  interface AxiosRequestConfig {
+    skipAuthenticationInvalidation?: boolean
+  }
+}
 
 const apiBaseUrl = import.meta.env.VITE_API_URL ?? 'http://localhost:5000/api'
 
@@ -14,7 +21,10 @@ apiClient.interceptors.response.use(
   (error: unknown) => {
     if (
       axios.isAxiosError(error) &&
-      error.response?.status === 401 &&
+      shouldInvalidateAuthentication(
+        error.response?.status,
+        error.config?.skipAuthenticationInvalidation,
+      ) &&
       typeof window !== 'undefined'
     ) {
       window.dispatchEvent(new Event(AUTHENTICATION_REQUIRED_EVENT))

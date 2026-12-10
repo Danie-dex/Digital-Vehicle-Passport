@@ -28,8 +28,22 @@ router.get('/me', requireAuthentication, async (request, response) => {
       contributorType: true,
       applicationStatus: true,
       eventPermissions: true,
+      reviewedBy: { select: { id: true, fullName: true } },
+      reviewedAt: true,
+      rejectionReason: true,
       createdAt: true,
       updatedAt: true,
+      decisionHistory: {
+        orderBy: { decidedAt: 'desc' },
+        select: {
+          id: true,
+          status: true,
+          eventPermissions: true,
+          decisionReason: true,
+          decidedAt: true,
+          decidedBy: { select: { id: true, fullName: true } },
+        },
+      },
     },
   })
 
@@ -65,9 +79,11 @@ router.post(
       )
     }
 
-    const application = await database.$transaction(async (transaction) => {
-      const savedApplication = existing
-        ? await transaction.contributorProfile.update({
+    let application
+    try {
+      application = await database.$transaction(async (transaction) => {
+        const savedApplication = existing
+          ? await transaction.contributorProfile.update({
             where: { id: existing.id },
             data: {
               ...input,
@@ -75,6 +91,9 @@ router.post(
               eventPermissions: [],
               approvedById: null,
               approvedAt: null,
+              reviewedById: null,
+              reviewedAt: null,
+              rejectionReason: null,
             },
             select: {
               id: true,
@@ -86,7 +105,7 @@ router.post(
               updatedAt: true,
             },
           })
-        : await transaction.contributorProfile.create({
+          : await transaction.contributorProfile.create({
             data: { ...input, userId: user.id },
             select: {
               id: true,
@@ -99,20 +118,32 @@ router.post(
             },
           })
 
-      await transaction.auditLog.create({
-        data: {
-          actorUserId: user.id,
-          action: existing ? 'CONTRIBUTOR_APPLICATION_RESUBMITTED' : 'CONTRIBUTOR_APPLICATION_SUBMITTED',
-          entityType: 'CONTRIBUTOR_APPLICATION',
-          entityId: savedApplication.id,
-          metadata: {
-            organizationName: input.organizationName,
-            contributorType: input.contributorType,
+        await transaction.auditLog.create({
+          data: {
+            actorUserId: user.id,
+            action: existing
+              ? 'CONTRIBUTOR_APPLICATION_RESUBMITTED'
+              : 'CONTRIBUTOR_APPLICATION_SUBMITTED',
+            entityType: 'CONTRIBUTOR_APPLICATION',
+            entityId: savedApplication.id,
+            metadata: {
+              organizationName: input.organizationName,
+              contributorType: input.contributorType,
+            },
           },
-        },
+        })
+        return savedApplication
       })
-      return savedApplication
-    })
+    } catch (error) {
+      if (isUniqueConstraintError(error)) {
+        throw new ApiError(
+          409,
+          'APPLICATION_ALREADY_EXISTS',
+          'An application already exists for this account.',
+        )
+      }
+      throw error
+    }
 
     response
       .status(existing ? 200 : 201)
@@ -126,24 +157,80 @@ router.get(
   requireRoles('ADMIN'),
   validateRequest({ query: listApplicationsQuerySchema }),
   async (request, response) => {
-    const { status } = listApplicationsQuerySchema.parse(request.query)
+    const { page, limit, search, status } = listApplicationsQuerySchema.parse(
+      request.query,
+    )
     const database = requireDatabase()
-    const applications = await database.contributorProfile.findMany({
-      ...(status ? { where: { applicationStatus: status } } : {}),
-      orderBy: { createdAt: 'asc' },
-      select: {
-        id: true,
-        organizationName: true,
-        contributorType: true,
-        applicationStatus: true,
-        eventPermissions: true,
-        createdAt: true,
-        updatedAt: true,
-        user: {
-          select: { id: true, fullName: true, email: true, isActive: true },
+    const normalizedSearch = search?.trim()
+    const where = {
+      ...(status ? { applicationStatus: status } : {}),
+      ...(normalizedSearch
+        ? {
+            OR: [
+              {
+                organizationName: {
+                  contains: normalizedSearch,
+                  mode: 'insensitive' as const,
+                },
+              },
+              {
+                user: {
+                  OR: [
+                    {
+                      fullName: {
+                        contains: normalizedSearch,
+                        mode: 'insensitive' as const,
+                      },
+                    },
+                    {
+                      email: {
+                        contains: normalizedSearch,
+                        mode: 'insensitive' as const,
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          }
+        : {}),
+    }
+    const skip = (page - 1) * limit
+    const [applications, total] = await Promise.all([
+      database.contributorProfile.findMany({
+        where,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        skip,
+        take: limit,
+        select: {
+          id: true,
+          organizationName: true,
+          contributorType: true,
+          applicationStatus: true,
+          eventPermissions: true,
+          reviewedBy: { select: { id: true, fullName: true } },
+          reviewedAt: true,
+          rejectionReason: true,
+          createdAt: true,
+          updatedAt: true,
+          user: {
+            select: { id: true, fullName: true, email: true, isActive: true },
+          },
+          decisionHistory: {
+            orderBy: { decidedAt: 'desc' },
+            select: {
+              id: true,
+              status: true,
+              eventPermissions: true,
+              decisionReason: true,
+              decidedAt: true,
+              decidedBy: { select: { id: true, fullName: true } },
+            },
+          },
         },
-      },
-    })
+      }),
+      database.contributorProfile.count({ where }),
+    ])
 
     const statusPriority = {
       PENDING: 0,
@@ -162,6 +249,12 @@ router.get(
               left.createdAt.getTime() - right.createdAt.getTime(),
           )
           .map(serializeAdminApplication),
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / limit)),
+        },
       },
     })
   },
@@ -193,6 +286,9 @@ router.patch(
           userId: true,
           applicationStatus: true,
           eventPermissions: true,
+          reviewedById: true,
+          reviewedAt: true,
+          rejectionReason: true,
         },
       })
 
@@ -241,6 +337,10 @@ router.patch(
               : review.eventPermissions ?? eventPermissions,
           approvedById: review.status === 'APPROVED' ? actor.id : null,
           approvedAt: review.status === 'APPROVED' ? new Date() : null,
+          reviewedById: actor.id,
+          reviewedAt: new Date(),
+          rejectionReason:
+            review.status === 'REJECTED' ? review.reviewNote?.trim() ?? null : null,
         },
         select: {
           id: true,
@@ -249,10 +349,24 @@ router.patch(
           contributorType: true,
           applicationStatus: true,
           eventPermissions: true,
+          reviewedBy: { select: { id: true, fullName: true } },
+          reviewedAt: true,
+          rejectionReason: true,
           createdAt: true,
           updatedAt: true,
           user: {
             select: { id: true, fullName: true, email: true, isActive: true },
+          },
+          decisionHistory: {
+            orderBy: { decidedAt: 'desc' },
+            select: {
+              id: true,
+              status: true,
+              eventPermissions: true,
+              decisionReason: true,
+              decidedAt: true,
+              decidedBy: { select: { id: true, fullName: true } },
+            },
           },
         },
       })
@@ -283,6 +397,16 @@ router.patch(
         })
       }
 
+      await transaction.contributorApplicationDecision.create({
+        data: {
+          applicationId: existing.id,
+          status: review.status,
+          eventPermissions: updated.eventPermissions,
+          decisionReason: review.reviewNote?.trim() ?? null,
+          decidedById: actor.id,
+        },
+      })
+
       await transaction.auditLog.create({
         data: {
           actorUserId: actor.id,
@@ -294,6 +418,7 @@ router.patch(
             status: review.status,
             eventPermissions: updated.eventPermissions,
             ...(review.reviewNote ? { reviewNote: review.reviewNote } : {}),
+            decisionReason: review.reviewNote?.trim() ?? null,
           },
         },
       })
@@ -329,13 +454,29 @@ function isAllowedTransition(
   return current === 'SUSPENDED' && next === 'APPROVED'
 }
 
-function serializeApplication<T extends { createdAt: Date; updatedAt: Date }>(
-  application: T,
-) {
+function serializeApplication<
+  T extends {
+    createdAt: Date
+    updatedAt: Date
+    reviewedAt?: Date | null
+    decisionHistory?: { decidedAt: Date }[]
+  },
+>(application: T) {
   return {
     ...application,
     createdAt: application.createdAt.toISOString(),
     updatedAt: application.updatedAt.toISOString(),
+    ...(application.reviewedAt
+      ? { reviewedAt: application.reviewedAt.toISOString() }
+      : {}),
+    ...(application.decisionHistory
+      ? {
+          decisionHistory: application.decisionHistory.map((decision) => ({
+            ...decision,
+            decidedAt: decision.decidedAt.toISOString(),
+          })),
+        }
+      : {}),
   }
 }
 
@@ -347,4 +488,13 @@ function serializeAdminApplication<
   },
 >(application: T) {
   return serializeApplication(application)
+}
+
+function isUniqueConstraintError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === 'P2002'
+  )
 }

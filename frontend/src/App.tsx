@@ -8,6 +8,7 @@ import {
   PublicSiteHeader,
 } from './components/landing/PublicLandingPage'
 import { HowItWorksPage } from './pages/HowItWorksPage'
+import { AdminOverviewPage } from './pages/AdminOverviewPage'
 import {
   AuditLogPage,
   ContributorManagementPage,
@@ -49,13 +50,23 @@ function PublicVerificationPage() {
   )
 }
 
+function VerificationRoute() {
+  const { user, loading } = useAuth()
+
+  if (loading && !user) {
+    return <AuthStatusPage message="Checking your sign-in…" />
+  }
+
+  return user ? <AppLayout /> : <PublicVerificationPage />
+}
+
 function RequireAuthentication() {
   const { user, loading, loadError, refresh } = useAuth()
 
-  if (loading) {
+  if (loading && !user) {
     return <AuthStatusPage message="Checking your sign-in…" />
   }
-  if (loadError) {
+  if (loadError && !user) {
     return (
       <AuthStatusPage
         action={refresh}
@@ -118,8 +129,10 @@ function App() {
         <Route element={<HowItWorksPage />} path="/how-it-works" />
         <Route element={<SignInPage mode="login" />} path="/login" />
         <Route element={<SignInPage mode="register" />} path="/register" />
-        <Route element={<PublicVerificationPage />} path="/verify" />
-        <Route element={<PublicVerificationPage />} path="/verify/:token" />
+        <Route element={<VerificationRoute />}>
+          <Route element={<VerificationPage />} path="/verify" />
+          <Route element={<VerificationPage />} path="/verify/:token" />
+        </Route>
         <Route element={<RequireAuthentication />}>
           <Route element={<AppLayout />}>
             <Route element={<DashboardPage />} path="/dashboard" />
@@ -128,7 +141,7 @@ function App() {
               <Route element={<VehicleRegistrationPage />} path="/vehicles/new" />
               <Route element={<VehiclePassportPage />} path="/vehicles/:vehicleId" />
             </Route>
-            <Route element={<RequireRoles roles={['OWNER', 'CONTRIBUTOR']} />}>
+            <Route element={<RequireRoles roles={['VISITOR', 'OWNER', 'CONTRIBUTOR']} />}>
               <Route
                 element={<ContributorApplicationPage />}
                 path="/contributor/apply"
@@ -147,6 +160,7 @@ function App() {
               <Route element={<ReviewQueuePage />} path="/review/events" />
             </Route>
             <Route element={<RequireRoles roles={['ADMIN']} />}>
+              <Route element={<AdminOverviewPage />} path="/admin/overview" />
               <Route
                 element={<ContributorManagementPage />}
                 path="/admin/contributors"

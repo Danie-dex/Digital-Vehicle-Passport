@@ -44,6 +44,24 @@ export type AuditList = {
   pagination: Pagination
 }
 
+export type AdminOverview = {
+  totalUsers: number
+  totalVehicles: number
+  pendingContributorApplications: number
+  approvedContributorApplications: number
+  pendingSubmissions: number
+  approvedSubmissions: number
+  rejectedSubmissions: number
+}
+
+export async function getAdminOverview(): Promise<AdminOverview> {
+  const response = await apiClient.get<{
+    success: true
+    data: { overview: AdminOverview }
+  }>('/admin/overview')
+  return response.data.data.overview
+}
+
 export async function listAdminUsers(params: {
   page: number
   limit: number

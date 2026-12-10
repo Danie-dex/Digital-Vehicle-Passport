@@ -23,18 +23,25 @@ type NavigationLink = {
   to: string
   icon: LucideIcon
   roles?: AuthRole[]
+  excludeRoles?: AuthRole[]
 }
 
 const navigation: { label: string; links: NavigationLink[] }[] = [
   {
     label: 'Overview',
     links: [
-      { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard },
+      {
+        label: 'Dashboard',
+        to: '/dashboard',
+        icon: LayoutDashboard,
+        excludeRoles: ['ADMIN'],
+      },
       {
         label: 'Vehicles',
         to: '/vehicles',
         icon: CarFront,
         roles: ['OWNER', 'ADMIN'],
+        excludeRoles: ['ADMIN'],
       },
       { label: 'Verify passport', to: '/verify', icon: Search },
     ],
@@ -46,7 +53,7 @@ const navigation: { label: string; links: NavigationLink[] }[] = [
         label: 'Contributor application',
         to: '/contributor/apply',
         icon: FilePlus2,
-        roles: ['OWNER', 'CONTRIBUTOR'],
+        roles: ['VISITOR', 'OWNER', 'CONTRIBUTOR'],
       },
       {
         label: 'Submit an event',
@@ -59,13 +66,17 @@ const navigation: { label: string; links: NavigationLink[] }[] = [
         to: '/review/events',
         icon: ClipboardCheck,
         roles: ['REVIEWER', 'ADMIN'],
+        excludeRoles: ['ADMIN'],
       },
     ],
   },
   {
     label: 'Administration',
     links: [
+      { label: 'Overview', to: '/admin/overview', icon: LayoutDashboard, roles: ['ADMIN'] },
       { label: 'Contributors', to: '/admin/contributors', icon: Users, roles: ['ADMIN'] },
+      { label: 'Submission reviews', to: '/review/events', icon: ClipboardCheck, roles: ['ADMIN'] },
+      { label: 'Vehicle management', to: '/vehicles', icon: CarFront, roles: ['ADMIN'] },
       { label: 'User access', to: '/admin/users', icon: Settings, roles: ['ADMIN'] },
       { label: 'Audit log', to: '/admin/audit', icon: Activity, roles: ['ADMIN'] },
     ],
@@ -73,6 +84,7 @@ const navigation: { label: string; links: NavigationLink[] }[] = [
 ]
 
 function getWorkspaceTitle(pathname: string): string {
+  if (pathname.startsWith('/admin/overview')) return 'Administrator overview'
   if (pathname.startsWith('/admin/contributors')) return 'Contributor management'
   if (pathname.startsWith('/admin/users')) return 'User access'
   if (pathname.startsWith('/admin/audit')) return 'Audit log'
@@ -150,7 +162,10 @@ export function AppLayout() {
             {navigation.map((section) => {
               const links = section.links.filter(
                 (link) =>
-                  !link.roles || link.roles.some((role) => user?.roles.includes(role)),
+                  (!link.roles ||
+                    link.roles.some((role) => user?.roles.includes(role))) &&
+                  (!link.excludeRoles ||
+                    !link.excludeRoles.some((role) => user?.roles.includes(role))),
               )
               if (links.length === 0) return null
 

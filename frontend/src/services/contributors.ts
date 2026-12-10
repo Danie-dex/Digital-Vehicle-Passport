@@ -19,6 +19,17 @@ export type ContributorApplication = {
   eventPermissions: ContributorEventType[]
   createdAt: string
   updatedAt: string
+  reviewedBy?: { id: string; fullName: string } | null
+  reviewedAt?: string | null
+  rejectionReason?: string | null
+  decisionHistory?: {
+    id: string
+    status: ContributorStatus
+    eventPermissions: ContributorEventType[]
+    decisionReason: string | null
+    decidedAt: string
+    decidedBy: { id: string; fullName: string }
+  }[]
 }
 
 export type AdminContributorApplication = ContributorApplication & {
@@ -28,6 +39,17 @@ export type AdminContributorApplication = ContributorApplication & {
     email: string
     isActive: boolean
   }
+  reviewedBy: { id: string; fullName: string } | null
+  reviewedAt: string | null
+  rejectionReason: string | null
+  decisionHistory: {
+    id: string
+    status: ContributorStatus
+    eventPermissions: ContributorEventType[]
+    decisionReason: string | null
+    decidedAt: string
+    decidedBy: { id: string; fullName: string }
+  }[]
 }
 
 type ApplicationResponse = {
@@ -54,12 +76,27 @@ export async function submitContributorApplication(input: {
   return response.data.data.application
 }
 
-export async function getContributorApplications(): Promise<AdminContributorApplication[]> {
+export type ContributorApplicationList = {
+  applications: AdminContributorApplication[]
+  pagination: {
+    page: number
+    limit: number
+    total: number
+    totalPages: number
+  }
+}
+
+export async function getContributorApplications(params?: {
+  page?: number
+  limit?: number
+  search?: string
+  status?: ContributorStatus
+}): Promise<ContributorApplicationList> {
   const response = await apiClient.get<{
     success: true
-    data: { applications: AdminContributorApplication[] }
-  }>('/contributors/applications')
-  return response.data.data.applications
+    data: ContributorApplicationList
+  }>('/contributors/applications', { params })
+  return response.data.data
 }
 
 export async function reviewContributorApplication(

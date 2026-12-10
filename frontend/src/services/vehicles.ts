@@ -78,7 +78,9 @@ export async function getPublicVehicleByVin(vin: string): Promise<PublicVehicle>
   const response = await apiClient.get<{
     success: true
     data: { vehicle: PublicVehicle }
-  }>(`/verify/vin/${encodeURIComponent(vin)}`)
+  }>(`/verify/vin/${encodeURIComponent(vin)}`, {
+    skipAuthenticationInvalidation: true,
+  })
   return response.data.data.vehicle
 }
 
@@ -88,6 +90,8 @@ export async function getPublicVehicleByToken(
   const response = await apiClient.get<{
     success: true
     data: { vehicle: PublicVehicle }
-  }>(`/verify/passport/${encodeURIComponent(token)}`)
+  }>(`/verify/passport/${encodeURIComponent(token)}`, {
+    skipAuthenticationInvalidation: true,
+  })
   return response.data.data.vehicle
 }

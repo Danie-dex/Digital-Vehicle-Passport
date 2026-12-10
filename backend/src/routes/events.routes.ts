@@ -17,6 +17,8 @@ import {
   evidenceParamsSchema,
   resolveAnomalySchema,
   reviewEventSchema,
+  reviewHistoryQuerySchema,
+  reviewQueueQuerySchema,
   vehicleEventParamsSchema,
 } from '../events/event.schemas.ts'
 import { ApiError } from '../errors/api-error.ts'
@@ -240,15 +242,109 @@ router.get(
 )
 
 router.get(
+  '/events/review/history',
+  requireAuthentication,
+  requireRoles('REVIEWER', 'ADMIN'),
+  validateRequest({ query: reviewHistoryQuerySchema }),
+  async (request, response) => {
+    const { limit, cursor, search, eventType, status } =
+      reviewHistoryQuerySchema.parse(request.query)
+    const database = requireDatabase()
+    const normalizedSearch = search?.trim()
+    const events = await database.vehicleEvent.findMany({
+      where: {
+        status: status
+          ? status
+          : {
+              in: [
+                'APPROVED',
+                'REJECTED',
+                'ANCHOR_PENDING',
+                'ANCHORED',
+                'ANCHOR_FAILED',
+                'SUPERSEDED',
+              ],
+            },
+        ...(eventType ? { eventType } : {}),
+        ...(normalizedSearch
+          ? {
+              OR: [
+                { description: { contains: normalizedSearch, mode: 'insensitive' } },
+                { vehicle: { vin: { contains: normalizedSearch, mode: 'insensitive' } } },
+                {
+                  vehicle: {
+                    make: { contains: normalizedSearch, mode: 'insensitive' },
+                  },
+                },
+                {
+                  vehicle: {
+                    model: { contains: normalizedSearch, mode: 'insensitive' },
+                  },
+                },
+                {
+                  submittedBy: {
+                    fullName: { contains: normalizedSearch, mode: 'insensitive' },
+                  },
+                },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ reviewedAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      select: eventSelect,
+    })
+    const hasMore = events.length > limit
+    const page = hasMore ? events.slice(0, limit) : events
+    response.json({
+      success: true,
+      data: {
+        events: (await attachLatestAnchors(database, page)).map(serializeEvent),
+        nextCursor: hasMore ? page.at(-1)?.id ?? null : null,
+      },
+    })
+  },
+)
+
+router.get(
   '/events/review',
   requireAuthentication,
   requireRoles('REVIEWER', 'ADMIN'),
-  validateRequest({ query: eventListQuerySchema }),
+  validateRequest({ query: reviewQueueQuerySchema }),
   async (request, response) => {
-    const { limit, cursor } = eventListQuerySchema.parse(request.query)
+    const { limit, cursor, search, eventType } =
+      reviewQueueQuerySchema.parse(request.query)
     const database = requireDatabase()
+    const normalizedSearch = search?.trim()
     const events = await database.vehicleEvent.findMany({
-      where: { status: 'PENDING_REVIEW' },
+      where: {
+        status: 'PENDING_REVIEW',
+        ...(eventType ? { eventType } : {}),
+        ...(normalizedSearch
+          ? {
+              OR: [
+                { description: { contains: normalizedSearch, mode: 'insensitive' } },
+                { vehicle: { vin: { contains: normalizedSearch, mode: 'insensitive' } } },
+                {
+                  vehicle: {
+                    make: { contains: normalizedSearch, mode: 'insensitive' },
+                  },
+                },
+                {
+                  vehicle: {
+                    model: { contains: normalizedSearch, mode: 'insensitive' },
+                  },
+                },
+                {
+                  submittedBy: {
+                    fullName: { contains: normalizedSearch, mode: 'insensitive' },
+                  },
+                },
+              ],
+            }
+          : {}),
+      },
       orderBy: [{ submittedAt: 'asc' }, { id: 'asc' }],
       take: limit + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),

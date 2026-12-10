@@ -20,6 +20,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ButtonLink } from '../shared/ButtonLink'
 import { SurfaceCard } from '../shared/SurfaceCard'
 import { getApiHealth, type ApiHealth } from '../../services/health'
+import { useAuth } from '../../auth/useAuth'
 
 const features = [
   {
@@ -74,10 +75,28 @@ const workflow = [
 
 export function PublicSiteHeader() {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [logoutError, setLogoutError] = useState<string | null>(null)
+  const [loggingOut, setLoggingOut] = useState(false)
   const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const { user, loading, logout } = useAuth()
 
   function closeMenu() {
     setMenuOpen(false)
+  }
+
+  async function handleLogout() {
+    setLogoutError(null)
+    setLoggingOut(true)
+    try {
+      await logout()
+      closeMenu()
+      navigate('/', { replace: true })
+    } catch {
+      setLogoutError('Unable to sign out. Please try again.')
+    } finally {
+      setLoggingOut(false)
+    }
   }
 
   return (
@@ -147,16 +166,39 @@ export function PublicSiteHeader() {
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
-          <ButtonLink
-            className="hidden px-3 sm:inline-flex"
-            to="/login"
-            variant="secondary"
-          >
-            Sign in
-          </ButtonLink>
-          <ButtonLink className="px-3 sm:px-4" to="/register">
-            Get started
-          </ButtonLink>
+          {user ? (
+            <>
+              <span className="hidden max-w-36 truncate font-label text-label-md text-on-surface-muted lg:inline">
+                {user.fullName}
+              </span>
+              <ButtonLink className="px-3 sm:px-4" to="/dashboard">
+                Dashboard
+              </ButtonLink>
+              <button
+                className="hidden min-h-11 rounded-md border border-border-strong px-3 py-2 font-label text-label-md text-primary transition-colors duration-state-change hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-dark sm:inline-flex"
+                disabled={loggingOut}
+                onClick={() => void handleLogout()}
+                type="button"
+              >
+                {loggingOut ? 'Signing out…' : 'Sign out'}
+              </button>
+            </>
+          ) : loading ? (
+            <span aria-label="Checking sign-in status" className="min-w-24" />
+          ) : (
+            <>
+              <ButtonLink
+                className="hidden px-3 sm:inline-flex"
+                to="/login"
+                variant="secondary"
+              >
+                Sign in
+              </ButtonLink>
+              <ButtonLink className="px-3 sm:px-4" to="/register">
+                Get started
+              </ButtonLink>
+            </>
+          )}
           <button
             aria-controls="public-primary-navigation"
             aria-expanded={menuOpen}
@@ -202,15 +244,56 @@ export function PublicSiteHeader() {
           >
             Verify vehicle
           </Link>
-          <Link
-            className="rounded-md px-3 py-2.5 font-label text-label-lg text-on-surface-muted hover:bg-surface-subtle hover:text-primary sm:hidden"
-            onClick={closeMenu}
-            to="/login"
-          >
-            Sign in
-          </Link>
+          {user ? (
+            <>
+              <Link
+                className="rounded-md px-3 py-2.5 font-label text-label-lg text-primary hover:bg-surface-subtle"
+                onClick={closeMenu}
+                to="/dashboard"
+              >
+                Dashboard
+              </Link>
+              <p className="px-3 py-2 font-label text-label-sm text-on-surface-muted">
+                Signed in as {user.fullName}
+              </p>
+              <button
+                className="rounded-md px-3 py-2.5 text-left font-label text-label-lg text-on-surface-muted hover:bg-surface-subtle hover:text-primary"
+                disabled={loggingOut}
+                onClick={() => void handleLogout()}
+                type="button"
+              >
+                {loggingOut ? 'Signing out…' : 'Sign out'}
+              </button>
+            </>
+          ) : loading ? null : (
+            <>
+              <Link
+                className="rounded-md px-3 py-2.5 font-label text-label-lg text-on-surface-muted hover:bg-surface-subtle hover:text-primary"
+                onClick={closeMenu}
+                to="/login"
+              >
+                Sign in
+              </Link>
+              <Link
+                className="rounded-md px-3 py-2.5 font-label text-label-lg text-primary hover:bg-surface-subtle"
+                onClick={closeMenu}
+                to="/register"
+              >
+                Get started
+              </Link>
+            </>
+          )}
         </nav>
       </div>
+      {logoutError && (
+        <p
+          aria-live="polite"
+          className="mx-auto max-w-7xl px-gutter-md pb-2 font-body text-body-sm text-rose-200"
+          role="alert"
+        >
+          {logoutError}
+        </p>
+      )}
     </header>
   )
 }

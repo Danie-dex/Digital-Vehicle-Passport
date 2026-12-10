@@ -47,6 +47,24 @@ export const eventListQuerySchema = z.object({
   cursor: z.uuid().optional(),
 })
 
+export const reviewQueueQuerySchema = eventListQuerySchema.extend({
+  search: z.string().trim().max(200).optional(),
+  eventType: z.enum(eventTypes).optional(),
+})
+
+export const reviewHistoryQuerySchema = reviewQueueQuerySchema.extend({
+  status: z
+    .enum([
+      'APPROVED',
+      'REJECTED',
+      'ANCHOR_PENDING',
+      'ANCHORED',
+      'ANCHOR_FAILED',
+      'SUPERSEDED',
+    ])
+    .optional(),
+})
+
 export const reviewEventSchema = z
   .object({
     status: z.enum(['APPROVED', 'REJECTED']),

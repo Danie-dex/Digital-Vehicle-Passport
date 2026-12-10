@@ -10,6 +10,7 @@
     "test": "node --test src/app.test.ts src/auth/session-cookie.test.ts src/events/canonical-event.test.ts",
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
+    "db:deploy": "prisma migrate deploy",
     "db:migrate": "prisma migrate dev --name init",
     "db:seed": "prisma db seed",
     "auth:grant-admin": "node src/scripts/grant-admin.ts",
@@ -31,6 +32,7 @@
     "morgan": "^1.12.1",
     "multer": "^2.5.0",
     "pg": "^8.23.1",
+    "prisma": "^7.10.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -39,7 +41,6 @@
     "@types/morgan": "^1.9.10",
     "@types/multer": "^2.3.0",
     "@types/pg": "^8.23.1",
-    "prisma": "^7.10.1",
     "typescript": "^7.0.2"
   },
   "overrides": {

@@ -152,11 +152,26 @@ export async function getMyEvents(): Promise<VehicleEvent[]> {
   return response.data.data.events
 }
 
-export async function getReviewQueue(): Promise<VehicleEvent[]> {
+export async function getReviewQueue(params?: {
+  search?: string
+  eventType?: ContributorEventType
+}): Promise<VehicleEvent[]> {
   const response = await apiClient.get<{
     success: true
     data: { events: VehicleEvent[] }
-  }>('/events/review')
+  }>('/events/review', { params })
+  return response.data.data.events
+}
+
+export async function getReviewHistory(params?: {
+  search?: string
+  eventType?: ContributorEventType
+  status?: EventStatus
+}): Promise<VehicleEvent[]> {
+  const response = await apiClient.get<{
+    success: true
+    data: { events: VehicleEvent[] }
+  }>('/events/review/history', { params })
   return response.data.data.events
 }
 

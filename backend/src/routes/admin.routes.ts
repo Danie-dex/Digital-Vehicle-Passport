@@ -9,6 +9,61 @@ import { validateRequest } from '../middleware/validate-request.ts'
 
 const router = Router()
 
+router.get(
+  '/overview',
+  requireAuthentication,
+  requireRoles('ADMIN'),
+  async (_request, response) => {
+    const database = requireDatabase()
+    const [
+      totalUsers,
+      totalVehicles,
+      pendingContributorApplications,
+      approvedContributorApplications,
+      pendingSubmissions,
+      approvedSubmissions,
+      rejectedSubmissions,
+    ] = await Promise.all([
+      database.user.count(),
+      database.vehicle.count(),
+      database.contributorProfile.count({
+        where: { applicationStatus: 'PENDING' },
+      }),
+      database.contributorProfile.count({
+        where: { applicationStatus: 'APPROVED' },
+      }),
+      database.vehicleEvent.count({
+        where: { status: 'PENDING_REVIEW' },
+      }),
+      database.vehicleEvent.count({
+        where: {
+          status: {
+            in: ['APPROVED', 'ANCHOR_PENDING', 'ANCHORED', 'ANCHOR_FAILED'],
+          },
+        },
+      }),
+      database.vehicleEvent.count({
+        where: { status: 'REJECTED' },
+      }),
+    ])
+
+    response.json({
+      success: true,
+      data: {
+        overview: {
+          totalUsers,
+          totalVehicles,
+          pendingContributorApplications,
+          approvedContributorApplications,
+          pendingSubmissions,
+          approvedSubmissions,
+          rejectedSubmissions,
+        },
+      },
+    })
+  },
+)
+
 const userListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),

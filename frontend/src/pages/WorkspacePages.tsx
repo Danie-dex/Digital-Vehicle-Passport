@@ -28,6 +28,7 @@ import {
   getAnchorQueue,
   getMileageAnomalies,
   getMyEvents,
+  getReviewHistory,
   getReviewQueue,
   getVehicleEvents,
   resolveMileageAnomaly,
@@ -209,6 +210,11 @@ export function DashboardPage() {
     (role) => role === 'OWNER' || role === 'ADMIN',
   )
   const hasContributorAccess = Boolean(user?.roles.includes('CONTRIBUTOR'))
+  const canApplyContributor = Boolean(
+    user?.roles.some((role) =>
+      role === 'VISITOR' || role === 'OWNER' || role === 'CONTRIBUTOR',
+    ),
+  )
   const hasReviewerAccess = Boolean(user?.roles.includes('REVIEWER'))
   const isAdministrator = Boolean(user?.roles.includes('ADMIN'))
   const dashboardTitle = isAdministrator
@@ -259,7 +265,7 @@ export function DashboardPage() {
   }, [canRegisterVehicles])
 
   useEffect(() => {
-    if (!hasContributorAccess) return
+    if (!user) return
     let active = true
     void getMyContributorApplication()
       .then((application) => {
@@ -281,23 +287,25 @@ export function DashboardPage() {
     return () => {
       active = false
     }
-  }, [hasContributorAccess])
+  }, [user])
 
   useEffect(() => {
     if (!isAdministrator) return
     let active = true
     void Promise.all([
       listAdminUsers({ page: 1, limit: 1 }),
-      getContributorApplications(),
+      getContributorApplications({
+        page: 1,
+        limit: 1,
+        status: 'PENDING',
+      }),
       listAuditRecords({ page: 1, limit: 5 }),
     ])
       .then(([usersResult, applications, auditResult]) => {
         if (active) {
           setAdminOverview({
             userCount: usersResult.pagination.total,
-            pendingContributors: applications.filter(
-              (application) => application.applicationStatus === 'PENDING',
-            ).length,
+            pendingContributors: applications.pagination.total,
             recentAudit: auditResult.records,
           })
           setAdminOverviewError(null)
@@ -503,7 +511,7 @@ export function DashboardPage() {
           )}
         </section>
       )}
-      {hasContributorAccess && (
+      {canApplyContributor && (
         <section className="mt-6 rounded-xl border border-slate-800 bg-slate-900/60 p-5 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -1467,32 +1475,50 @@ export function ReviewQueuePage() {
   const [events, setEvents] = useState<VehicleEvent[]>([])
   const [anchorCandidates, setAnchorCandidates] = useState<VehicleEvent[]>([])
   const [anomalies, setAnomalies] = useState<MileageAnomaly[]>([])
+  const [history, setHistory] = useState<VehicleEvent[]>([])
   const [rejectionReasons, setRejectionReasons] = useState<Record<string, string>>({})
   const [resolutionNotes, setResolutionNotes] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [reviewingId, setReviewingId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [submittedSearch, setSubmittedSearch] = useState('')
+  const [eventType, setEventType] = useState<ContributorEventType | ''>('')
 
   async function refreshReviewData() {
-    const [queue, alerts, anchors] = await Promise.all([
-      getReviewQueue(),
+    const [queue, alerts, anchors, reviewed] = await Promise.all([
+      getReviewQueue({
+        search: submittedSearch || undefined,
+        eventType: eventType || undefined,
+      }),
       getMileageAnomalies(),
       getAnchorQueue(),
+      getReviewHistory(),
     ])
     setEvents(queue)
     setAnomalies(alerts)
     setAnchorCandidates(anchors)
+    setHistory(reviewed)
   }
 
   useEffect(() => {
     let active = true
-    void Promise.all([getReviewQueue(), getMileageAnomalies(), getAnchorQueue()])
-      .then(([queue, alerts, anchors]) => {
+    void Promise.all([
+      getReviewQueue({
+        search: submittedSearch || undefined,
+        eventType: eventType || undefined,
+      }),
+      getMileageAnomalies(),
+      getAnchorQueue(),
+      getReviewHistory(),
+    ])
+      .then(([queue, alerts, anchors, reviewed]) => {
         if (active) {
           setEvents(queue)
           setAnomalies(alerts)
           setAnchorCandidates(anchors)
+          setHistory(reviewed)
         }
       })
       .catch((loadError: unknown) => {
@@ -1504,7 +1530,12 @@ export function ReviewQueuePage() {
     return () => {
       active = false
     }
-  }, [])
+  }, [submittedSearch, eventType])
+
+  function handleSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setSubmittedSearch(search)
+  }
 
   async function handleReview(eventId: string, status: 'APPROVED' | 'REJECTED') {
     setError(null)
@@ -1619,6 +1650,43 @@ export function ReviewQueuePage() {
           {notice}
         </p>
       )}
+      <form
+        className="mb-6 grid max-w-5xl gap-3 rounded-xl border border-slate-800 bg-slate-900/50 p-4 md:grid-cols-[minmax(0,1fr)_220px_auto]"
+        onSubmit={handleSearch}
+      >
+        <label className="sr-only" htmlFor="submission-search">
+          Search submissions
+        </label>
+        <input
+          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white"
+          id="submission-search"
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search VIN, vehicle, applicant, or details"
+          value={search}
+        />
+        <label className="sr-only" htmlFor="submission-event-type">
+          Filter event type
+        </label>
+        <select
+          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white"
+          id="submission-event-type"
+          onChange={(event) =>
+            setEventType(event.target.value as ContributorEventType | '')
+          }
+          value={eventType}
+        >
+          <option value="">All event types</option>
+          {contributorEventTypes.map((type) => (
+            <option key={type} value={type}>
+              {eventTypeLabels[type]}
+            </option>
+          ))}
+        </select>
+        <button className={primaryButtonClass} type="submit">
+          <Search aria-hidden="true" size={16} />
+          Search
+        </button>
+      </form>
       <section className="max-w-5xl">
         <h2 className="mb-4 text-lg font-semibold text-white">Pending submissions</h2>
         {loading ? (
@@ -1698,6 +1766,45 @@ export function ReviewQueuePage() {
                     Reject
                   </button>
                 </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+      <section className="mt-10 max-w-5xl">
+        <h2 className="mb-4 text-lg font-semibold text-white">Previous review decisions</h2>
+        {history.length === 0 ? (
+          <p className="text-sm text-slate-400">No reviewed lifecycle submissions are available.</p>
+        ) : (
+          <div className="space-y-3">
+            {history.slice(0, 10).map((event) => (
+              <article
+                className="rounded-xl border border-slate-800 bg-slate-900/60 p-4"
+                key={event.id}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="font-medium text-white">
+                      {event.eventType.replaceAll('_', ' ')} · {event.vehicle.make}{' '}
+                      {event.vehicle.model}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-400">
+                      VIN {event.vehicle.vin} · reviewed{' '}
+                      {event.reviewedAt
+                        ? new Date(event.reviewedAt).toLocaleString()
+                        : 'previously'}
+                      {event.reviewedBy ? ` by ${event.reviewedBy.fullName}` : ''}
+                    </p>
+                  </div>
+                  <StatusBadge tone={eventStatusTone(event.status)}>
+                    {eventStatusLabel(event.status)}
+                  </StatusBadge>
+                </div>
+                {event.rejectionReason && (
+                  <p className="mt-3 text-sm text-rose-200">
+                    Rejection reason: {event.rejectionReason}
+                  </p>
+                )}
               </article>
             ))}
           </div>
@@ -2297,6 +2404,12 @@ export function ContributorApplicationPage() {
               <p className="mt-1 text-sm text-slate-300">
                 {application.organizationName} · {contributorTypeLabels[application.contributorType]}
               </p>
+              {application.applicationStatus === 'REJECTED' &&
+                application.rejectionReason && (
+                  <p className="mt-3 text-sm text-rose-200">
+                    Decline reason: {application.rejectionReason}
+                  </p>
+                )}
             </div>
             {application.applicationStatus === 'APPROVED' && (
               <ul className="flex flex-wrap gap-2" aria-label="Permitted event categories">
@@ -2323,6 +2436,7 @@ export function ContributorApplicationPage() {
             <p className="mt-2 text-sm leading-6 text-slate-400">
               Event submission access is granted only after an administrator approves
               your application and assigns permitted categories.
+              Rejected applicants may update their details and resubmit for a new review.
             </p>
           </div>
           <form className="space-y-5" onSubmit={handleSubmit}>
@@ -2407,13 +2521,18 @@ function ContributorApplicationCard({
     ) {
       return
     }
+    const decisionReason = reviewNote.trim()
+    if (status === 'REJECTED' && decisionReason.length < 5) {
+      setError('Enter a rejection reason of at least five characters.')
+      return
+    }
     setBusy(true)
     setError(null)
     try {
       const updated = await reviewContributorApplication(application.id, {
         status,
         ...(status === 'APPROVED' ? { eventPermissions: permissions } : {}),
-        ...(reviewNote.trim() ? { reviewNote: reviewNote.trim() } : {}),
+        ...(decisionReason ? { reviewNote: decisionReason } : {}),
       })
       onUpdated(updated)
     } catch (reviewError) {
@@ -2444,10 +2563,27 @@ function ContributorApplicationCard({
             {new Date(application.createdAt).toLocaleDateString()}
           </p>
         </div>
-        <span className="rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300">
+        <StatusBadge
+          tone={
+            application.applicationStatus === 'APPROVED'
+              ? 'success'
+              : application.applicationStatus === 'REJECTED'
+                ? 'danger'
+                : application.applicationStatus === 'PENDING'
+                  ? 'warning'
+                  : 'neutral'
+          }
+        >
           {applicationStatusLabel(application.applicationStatus)}
-        </span>
+        </StatusBadge>
       </div>
+
+      {application.applicationStatus === 'REJECTED' &&
+        application.rejectionReason && (
+          <p className="mt-4 rounded-lg border border-rose-300/20 bg-rose-300/5 p-3 text-sm text-rose-100">
+            Decline reason: {application.rejectionReason}
+          </p>
+        )}
 
       {(application.applicationStatus === 'PENDING' ||
         application.applicationStatus === 'APPROVED' ||
@@ -2468,7 +2604,7 @@ function ContributorApplicationCard({
             ))}
           </div>
           <label className="mt-4 block text-sm font-medium text-slate-200" htmlFor={`review-note-${application.id}`}>
-            Review note (optional)
+            Decision reason
           </label>
           <textarea
             className="mt-2 min-h-20 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white focus:border-cyan-300 focus:outline-none"
@@ -2477,7 +2613,35 @@ function ContributorApplicationCard({
             onChange={(event) => setReviewNote(event.target.value)}
             value={reviewNote}
           />
+          {application.applicationStatus === 'PENDING' && (
+            <p className="mt-1 text-xs text-slate-500">
+              A reason is required when declining an application.
+            </p>
+          )}
         </div>
+      )}
+
+      {application.decisionHistory.length > 0 && (
+        <details className="mt-5 rounded-lg border border-slate-800 bg-slate-950/40 p-4">
+          <summary className="cursor-pointer text-sm font-medium text-slate-200">
+            Decision history ({application.decisionHistory.length})
+          </summary>
+          <ol className="mt-3 space-y-3">
+            {application.decisionHistory.map((decision) => (
+              <li className="border-t border-slate-800 pt-3" key={decision.id}>
+                <p className="text-sm text-slate-300">
+                  {applicationStatusLabel(decision.status)} by {decision.decidedBy.fullName}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {new Date(decision.decidedAt).toLocaleString()}
+                </p>
+                {decision.decisionReason && (
+                  <p className="mt-2 text-sm text-slate-400">{decision.decisionReason}</p>
+                )}
+              </li>
+            ))}
+          </ol>
+        </details>
       )}
 
       {error && <p className="mt-3 text-sm text-rose-200" role="alert">{error}</p>}
@@ -2528,12 +2692,30 @@ export function ContributorManagementPage() {
   const [applications, setApplications] = useState<AdminContributorApplication[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [submittedSearch, setSubmittedSearch] = useState('')
+  const [status, setStatus] = useState<
+    'PENDING' | 'APPROVED' | 'REJECTED' | 'SUSPENDED' | ''
+  >('')
+  const [page, setPage] = useState(1)
+  const [totalPages, setTotalPages] = useState(1)
+  const [total, setTotal] = useState(0)
 
   useEffect(() => {
     let active = true
-    void getContributorApplications()
+    void getContributorApplications({
+      page,
+      limit: 20,
+      search: submittedSearch || undefined,
+      status: status || undefined,
+    })
       .then((result) => {
-        if (active) setApplications(result)
+        if (active) {
+          setApplications(result.applications)
+          setPage(result.pagination.page)
+          setTotalPages(result.pagination.totalPages)
+          setTotal(result.pagination.total)
+        }
       })
       .catch((loadError: unknown) => {
         if (active) {
@@ -2546,7 +2728,13 @@ export function ContributorManagementPage() {
     return () => {
       active = false
     }
-  }, [])
+  }, [page, status, submittedSearch])
+
+  function handleSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setPage(1)
+    setSubmittedSearch(search)
+  }
 
   function updateApplication(updated: AdminContributorApplication) {
     setApplications((current) =>
@@ -2569,8 +2757,17 @@ export function ContributorManagementPage() {
             onClick={() => {
               setLoading(true)
               setError(null)
-              void getContributorApplications()
-                .then(setApplications)
+              void getContributorApplications({
+                page,
+                limit: 20,
+                search: submittedSearch || undefined,
+                status: status || undefined,
+              })
+                .then((result) => {
+                  setApplications(result.applications)
+                  setTotalPages(result.pagination.totalPages)
+                  setTotal(result.pagination.total)
+                })
                 .catch((loadError: unknown) =>
                   setError(getApiErrorMessage(loadError, 'Unable to load applications.')),
                 )
@@ -2583,6 +2780,43 @@ export function ContributorManagementPage() {
           </button>
         }
       />
+      <form
+        className="mb-5 grid gap-3 rounded-xl border border-slate-800 bg-slate-900/50 p-4 md:grid-cols-[minmax(0,1fr)_180px_auto]"
+        onSubmit={handleSearch}
+      >
+        <label className="sr-only" htmlFor="application-search">
+          Search contributor applications
+        </label>
+        <input
+          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white"
+          id="application-search"
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search organization, applicant, or email"
+          value={search}
+        />
+        <label className="sr-only" htmlFor="application-status">
+          Filter application status
+        </label>
+        <select
+          className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white"
+          id="application-status"
+          onChange={(event) => {
+            setPage(1)
+            setStatus(event.target.value as typeof status)
+          }}
+          value={status}
+        >
+          <option value="">All statuses</option>
+          <option value="PENDING">Pending</option>
+          <option value="APPROVED">Approved</option>
+          <option value="REJECTED">Rejected</option>
+          <option value="SUSPENDED">Suspended</option>
+        </select>
+        <button className={primaryButtonClass} type="submit">
+          <Search aria-hidden="true" size={16} />
+          Search
+        </button>
+      </form>
       {error && <p className="mb-4 text-sm text-rose-200" role="alert">{error}</p>}
       {loading ? (
         <p className="text-sm text-slate-400">Loading contributor applications…</p>
@@ -2593,15 +2827,43 @@ export function ContributorManagementPage() {
           title="No applications"
         />
       ) : (
-        <div className="space-y-4">
-          {applications.map((application) => (
-            <ContributorApplicationCard
-              application={application}
-              key={application.id}
-              onUpdated={updateApplication}
-            />
-          ))}
-        </div>
+        <>
+          <div className="space-y-4">
+            {applications.map((application) => (
+              <ContributorApplicationCard
+                application={application}
+                key={application.id}
+                onUpdated={updateApplication}
+              />
+            ))}
+          </div>
+          {total > 0 && (
+            <div className="mt-5 flex items-center justify-between text-sm text-slate-400">
+              <span>{total} application(s)</span>
+              <div className="flex gap-2">
+                <button
+                  className={secondaryButtonClass}
+                  disabled={page <= 1}
+                  onClick={() => setPage((current) => Math.max(1, current - 1))}
+                  type="button"
+                >
+                  Previous
+                </button>
+                <span className="self-center">
+                  Page {page} of {totalPages}
+                </span>
+                <button
+                  className={secondaryButtonClass}
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((current) => current + 1)}
+                  type="button"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
+        </>
       )}
     </>
   )

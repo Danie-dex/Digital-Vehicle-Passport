@@ -64,6 +64,7 @@ test('unknown API routes use the standard not-found error response', async () =>
 test('dashboard and administrator APIs require authentication and authorization', async () => {
   for (const path of [
     '/dashboard/statistics',
+    '/admin/overview',
     '/admin/users',
     '/admin/audit',
   ]) {
@@ -75,6 +76,17 @@ test('dashboard and administrator APIs require authentication and authorization'
     assert.equal(body.success, false)
     assert.equal(body.error.code, 'UNAUTHENTICATED')
   }
+})
+
+test('public passport verification remains accessible without a session', async () => {
+  const response = await fetch(
+    `${apiUrl}/verify/vin/NOT-A-REAL-VIN-000000`,
+  )
+  const body = await response.json()
+
+  assert.equal(response.status, 400)
+  assert.equal(body.success, false)
+  assert.equal(body.error.code, 'VALIDATION_ERROR')
 })
 
 test(
@@ -508,6 +520,8 @@ test(
       assert.equal(approve.status, 200)
       assert.equal(approved.applicationStatus, 'APPROVED')
       assert.deepEqual(approved.eventPermissions, ['MAINTENANCE', 'INSPECTION'])
+      assert.equal(approved.decisionHistory.length, 1)
+      assert.equal(approved.decisionHistory[0].status, 'APPROVED')
       assert.equal(approved.user.id, applicant.id)
       const approvalRecord = await prisma.contributorProfile.findUnique({
         where: { id: applicationId },
@@ -582,7 +596,7 @@ test(
       const rejectedApplication = (await rejectedResponse.json()).data.application
       applicationIds.push(rejectedApplication.id)
 
-      const reject = await fetch(
+      const rejectWithoutReason = await fetch(
         `${apiUrl}/contributors/applications/${rejectedApplication.id}`,
         {
           method: 'PATCH',
@@ -594,7 +608,30 @@ test(
           body: JSON.stringify({ status: 'REJECTED' }),
         },
       )
-      assert.equal((await reject.json()).data.application.applicationStatus, 'REJECTED')
+      assert.equal(rejectWithoutReason.status, 400)
+
+      const reject = await fetch(
+        `${apiUrl}/contributors/applications/${rejectedApplication.id}`,
+        {
+          method: 'PATCH',
+          headers: {
+            'content-type': 'application/json',
+            Cookie: adminCookie,
+            Origin: 'http://localhost:5173',
+          },
+          body: JSON.stringify({
+            status: 'REJECTED',
+            reviewNote: 'The organization documents require additional verification.',
+          }),
+        },
+      )
+      const rejected = (await reject.json()).data.application
+      assert.equal(rejected.applicationStatus, 'REJECTED')
+      assert.equal(
+        rejected.rejectionReason,
+        'The organization documents require additional verification.',
+      )
+      assert.equal(rejected.decisionHistory[0].decisionReason, rejected.rejectionReason)
 
       const resubmit = await fetch(`${apiUrl}/contributors/applications`, {
         method: 'POST',
@@ -1020,6 +1057,16 @@ test(
       )
       assert.equal(rejectResponse.status, 200)
       assert.equal((await rejectResponse.json()).data.event.status, 'REJECTED')
+      const reviewHistory = await fetch(
+        `${apiUrl}/events/review/history?status=REJECTED`,
+        { headers: { Cookie: reviewerCookie } },
+      )
+      assert.equal(reviewHistory.status, 200)
+      assert.ok(
+        (await reviewHistory.json()).data.events.some(
+          (event: { id: string }) => event.id === contributorEvent.id,
+        ),
+      )
 
       async function submitMileage(eventDate: string, mileageKm: number, supersedesEventId?: string) {
         const submission = await fetch(`${apiUrl}/vehicles/${vehicle.id}/events`, {

@@ -107,6 +107,8 @@ model User {
   submittedEvents       VehicleEvent[]       @relation("EventSubmitter")
   reviewedEvents        VehicleEvent[]       @relation("EventReviewer")
   approvedContributors  ContributorProfile[] @relation("ContributorApprover")
+  reviewedContributors   ContributorProfile[] @relation("ContributorReviewer")
+  contributorDecisions   ContributorApplicationDecision[] @relation("ContributorDecisionActor")
   uploadedEvidence      EvidenceFile[]       @relation("EvidenceUploader")
   resolvedAnomalies     EventAnomaly[]       @relation("AnomalyResolver")
   auditLogs             AuditLog[]
@@ -141,14 +143,34 @@ model ContributorProfile {
   eventPermissions     EventType[]                  @default([])
   approvedById         String?                      @db.Uuid
   approvedAt           DateTime?                    @db.Timestamptz(6)
+  reviewedById         String?                      @db.Uuid
+  reviewedAt           DateTime?                    @db.Timestamptz(6)
+  rejectionReason      String?                      @db.Text
   createdAt            DateTime                     @default(now()) @db.Timestamptz(6)
   updatedAt            DateTime                     @updatedAt @db.Timestamptz(6)
   user                 User                         @relation(fields: [userId], references: [id], onDelete: Cascade)
   approvedBy           User?                        @relation("ContributorApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  reviewedBy           User?                        @relation("ContributorReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  decisionHistory      ContributorApplicationDecision[]
   events               VehicleEvent[]
 
   @@index([applicationStatus, createdAt])
   @@index([approvedById])
+}
+
+model ContributorApplicationDecision {
+  id               String                       @id @default(uuid()) @db.Uuid
+  applicationId    String                       @db.Uuid
+  status           ContributorApplicationStatus
+  eventPermissions EventType[]                  @default([])
+  decisionReason   String?                      @db.Text
+  decidedById      String                       @db.Uuid
+  decidedAt        DateTime                     @default(now()) @db.Timestamptz(6)
+  application      ContributorProfile           @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  decidedBy        User                         @relation("ContributorDecisionActor", fields: [decidedById], references: [id], onDelete: Restrict)
+
+  @@index([applicationId, decidedAt])
+  @@index([decidedById, decidedAt])
 }
 
 model Vehicle {
