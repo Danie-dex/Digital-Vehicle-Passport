@@ -286,8 +286,11 @@ test(
         },
         body: JSON.stringify({ email, password }),
       })
-      assert.equal(loginResponse.status, 200)
-      assert.match(loginResponse.headers.get('set-cookie') ?? '', /HttpOnly/i)
+      assert.equal(loginResponse.status, 403)
+      assert.equal(
+        (await loginResponse.json()).error.code,
+        'ADMIN_SIGN_IN_REQUIRED',
+      )
 
       const logoutResponse = await fetch(`${apiUrl}/auth/logout`, {
         method: 'POST',
@@ -317,6 +320,126 @@ test(
       await prisma.user.deleteMany({
         where: { email: { in: [email, targetEmail] } },
       })
+    }
+  },
+)
+
+test(
+  'administrator login is restricted to separate administrator accounts',
+  { skip: !prisma && 'DATABASE_URL is not configured' },
+  async () => {
+    if (!prisma) {
+      return
+    }
+
+    const suffix = randomUUID()
+    const ownerEmail = `admin-login-owner-${suffix}@example.invalid`
+    const administratorEmail = `admin-login-admin-${suffix}@example.invalid`
+    const password = 'secure-admin-test-password'
+    let userIds: string[] = []
+
+    try {
+      const [ownerRole, administratorRole] = await Promise.all([
+        prisma.role.findUnique({
+          where: { name: 'OWNER' },
+          select: { id: true },
+        }),
+        prisma.role.findUnique({
+          where: { name: 'ADMIN' },
+          select: { id: true },
+        }),
+      ])
+      assert.ok(ownerRole)
+      assert.ok(administratorRole)
+
+      const [owner, administrator] = await Promise.all([
+        prisma.user.create({
+          data: {
+            fullName: 'Admin Login Owner',
+            email: ownerEmail,
+            passwordHash: await bcrypt.hash(password, 4),
+            userRoles: { create: { roleId: ownerRole.id } },
+          },
+          select: { id: true },
+        }),
+        prisma.user.create({
+          data: {
+            fullName: 'Dedicated Administrator',
+            email: administratorEmail,
+            passwordHash: await bcrypt.hash(password, 4),
+            userRoles: { create: { roleId: administratorRole.id } },
+          },
+          select: { id: true },
+        }),
+      ])
+      userIds = [owner.id, administrator.id]
+
+      const ownerLogin = await fetch(`${apiUrl}/auth/admin/login`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          Origin: 'http://localhost:5173',
+        },
+        body: JSON.stringify({ email: ownerEmail, password }),
+      })
+      assert.equal(ownerLogin.status, 403)
+      assert.equal((await ownerLogin.json()).error.code, 'ADMIN_ACCESS_REQUIRED')
+      assert.equal(ownerLogin.headers.get('set-cookie'), null)
+
+      const invalidLogin = await fetch(`${apiUrl}/auth/admin/login`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          Origin: 'http://localhost:5173',
+        },
+        body: JSON.stringify({ email: administratorEmail, password: 'incorrect-password' }),
+      })
+      assert.equal(invalidLogin.status, 401)
+
+      const administratorLogin = await fetch(`${apiUrl}/auth/admin/login`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          Origin: 'http://localhost:5173',
+        },
+        body: JSON.stringify({ email: administratorEmail, password }),
+      })
+      const administratorBody = await administratorLogin.json()
+      const administratorCookie = administratorLogin.headers
+        .get('set-cookie')
+        ?.split(';', 1)[0]
+      assert.equal(administratorLogin.status, 200)
+      assert.deepEqual(administratorBody.data.user.roles, ['ADMIN'])
+      assert.ok(administratorCookie?.startsWith('dvp_session='))
+
+      const normalAdministratorLogin = await fetch(`${apiUrl}/auth/login`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          Origin: 'http://localhost:5173',
+        },
+        body: JSON.stringify({ email: administratorEmail, password }),
+      })
+      assert.equal(normalAdministratorLogin.status, 403)
+      assert.equal(
+        (await normalAdministratorLogin.json()).error.code,
+        'ADMIN_SIGN_IN_REQUIRED',
+      )
+
+      const ownerCookie = `dvp_session=${await createSessionToken(owner.id)}`
+      const forbiddenAdminApi = await fetch(`${apiUrl}/admin/overview`, {
+        headers: { Cookie: ownerCookie },
+      })
+      assert.equal(forbiddenAdminApi.status, 403)
+
+      const authorizedAdminApi = await fetch(`${apiUrl}/admin/overview`, {
+        headers: { Cookie: administratorCookie ?? '' },
+      })
+      assert.equal(authorizedAdminApi.status, 200)
+    } finally {
+      if (userIds.length > 0) {
+        await prisma.user.deleteMany({ where: { id: { in: userIds } } })
+      }
     }
   },
 )

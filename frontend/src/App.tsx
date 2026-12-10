@@ -2,6 +2,7 @@ import { Link, Navigate, Outlet, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './auth/AuthContext'
 import { useAuth } from './auth/useAuth'
 import { AppLayout } from './components/layout/AppLayout'
+import { AdminLayout } from './components/layout/AdminLayout'
 import {
   PublicLandingPage,
   PublicSiteFooter,
@@ -9,6 +10,7 @@ import {
 } from './components/landing/PublicLandingPage'
 import { HowItWorksPage } from './pages/HowItWorksPage'
 import { AdminOverviewPage } from './pages/AdminOverviewPage'
+import { AdminLoginPage } from './pages/AdminLoginPage'
 import {
   AuditLogPage,
   ContributorManagementPage,
@@ -93,6 +95,20 @@ function RequireRoles({ roles }: { roles: AuthRole[] }) {
   return <Outlet />
 }
 
+function RequireAdmin() {
+  const { user, loading } = useAuth()
+  if (loading && !user) {
+    return <AuthStatusPage message="Checking your administrator session…" />
+  }
+  if (!user) {
+    return <Navigate replace to="/admin/login" />
+  }
+  if (!user.roles.includes('ADMIN')) {
+    return <Navigate replace to="/admin/login" />
+  }
+  return <Outlet />
+}
+
 function AuthStatusPage({
   message,
   title = 'Loading your account',
@@ -129,6 +145,7 @@ function App() {
         <Route element={<HowItWorksPage />} path="/how-it-works" />
         <Route element={<SignInPage mode="login" />} path="/login" />
         <Route element={<SignInPage mode="register" />} path="/register" />
+        <Route element={<AdminLoginPage />} path="/admin/login" />
         <Route element={<VerificationRoute />}>
           <Route element={<VerificationPage />} path="/verify" />
           <Route element={<VerificationPage />} path="/verify/:token" />
@@ -159,15 +176,23 @@ function App() {
             <Route element={<RequireRoles roles={['REVIEWER', 'ADMIN']} />}>
               <Route element={<ReviewQueuePage />} path="/review/events" />
             </Route>
-            <Route element={<RequireRoles roles={['ADMIN']} />}>
-              <Route element={<AdminOverviewPage />} path="/admin/overview" />
-              <Route
-                element={<ContributorManagementPage />}
-                path="/admin/contributors"
-              />
-              <Route element={<UserManagementPage />} path="/admin/users" />
-              <Route element={<AuditLogPage />} path="/admin/audit" />
-            </Route>
+          </Route>
+        </Route>
+        <Route element={<RequireAdmin />}>
+          <Route element={<AdminLayout />}>
+            <Route element={<AdminOverviewPage />} path="/admin/overview" />
+            <Route
+              element={<ContributorManagementPage />}
+              path="/admin/contributors"
+            />
+            <Route element={<ReviewQueuePage />} path="/admin/reviews" />
+            <Route element={<VehiclesPage />} path="/admin/vehicles" />
+            <Route
+              element={<VehiclePassportPage />}
+              path="/admin/vehicles/:vehicleId"
+            />
+            <Route element={<UserManagementPage />} path="/admin/users" />
+            <Route element={<AuditLogPage />} path="/admin/audit" />
           </Route>
         </Route>
         <Route element={<NotFoundPage />} path="*" />

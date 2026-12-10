@@ -107,6 +107,57 @@ router.post(
     if (!user || !user.isActive || !passwordMatches) {
       throw new ApiError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.')
     }
+    if (user.userRoles.some(({ role }) => role.name === 'ADMIN')) {
+      throw new ApiError(
+        403,
+        'ADMIN_SIGN_IN_REQUIRED',
+        'Administrator accounts must use the administrator sign-in.',
+      )
+    }
+
+    const token = await createSessionToken(user.id)
+    response.cookie(AUTH_COOKIE_NAME, token, {
+      ...cookieOptions,
+      maxAge: AUTH_COOKIE_MAX_AGE_MS,
+    })
+    response.json({ success: true, data: { user: toPublicUser(user) } })
+  },
+)
+
+router.post(
+  '/admin/login',
+  loginRateLimit,
+  requireTrustedOrigin,
+  validateRequest({ body: loginSchema }),
+  async (request, response) => {
+    const input = loginSchema.parse(request.body)
+    const database = requireDatabase()
+    const user = await database.user.findUnique({
+      where: { email: input.email },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        phone: true,
+        passwordHash: true,
+        isActive: true,
+        createdAt: true,
+        userRoles: { select: { role: { select: { name: true } } } },
+      },
+    })
+
+    const passwordMatches =
+      user !== null && (await bcrypt.compare(input.password, user.passwordHash))
+    if (!user || !user.isActive || !passwordMatches) {
+      throw new ApiError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.')
+    }
+    if (!user.userRoles.some(({ role }) => role.name === 'ADMIN')) {
+      throw new ApiError(
+        403,
+        'ADMIN_ACCESS_REQUIRED',
+        'This sign-in is restricted to administrator accounts.',
+      )
+    }
 
     const token = await createSessionToken(user.id)
     response.cookie(AUTH_COOKIE_NAME, token, {

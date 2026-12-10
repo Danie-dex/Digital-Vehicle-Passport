@@ -52,6 +52,14 @@ export async function signIn(input: {
   return requireEstablishedSession()
 }
 
+export async function signInAdministrator(input: {
+  email: string
+  password: string
+}): Promise<AuthUser> {
+  await apiClient.post<AuthResponse>('/auth/admin/login', input)
+  return requireEstablishedSession()
+}
+
 export async function signOut(): Promise<void> {
   await apiClient.post('/auth/logout')
 }

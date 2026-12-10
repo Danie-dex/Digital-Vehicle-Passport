@@ -13,6 +13,7 @@ import {
   getCurrentUser,
   registerAccount,
   signIn,
+  signInAdministrator,
   signOut,
 } from '../services/auth'
 import type { AuthUser } from '../services/auth'
@@ -129,6 +130,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   )
 
+  const loginAdministrator = useCallback(
+    async (input: { email: string; password: string }) => {
+      setUser(await signInAdministrator(input))
+      setLoadError(null)
+      sessionChannel.current?.postMessage('session-changed')
+    },
+    [],
+  )
+
   const register = useCallback(
     async (input: { fullName: string; email: string; password: string }) => {
       setUser(await registerAccount(input))
@@ -145,8 +155,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value: AuthContextValue = useMemo(
-    () => ({ user, loading, loadError, refresh, register, login, logout }),
-    [user, loading, loadError, refresh, register, login, logout],
+    () => ({
+      user,
+      loading,
+      loadError,
+      refresh,
+      register,
+      login,
+      loginAdministrator,
+      logout,
+    }),
+    [
+      user,
+      loading,
+      loadError,
+      refresh,
+      register,
+      login,
+      loginAdministrator,
+      logout,
+    ],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

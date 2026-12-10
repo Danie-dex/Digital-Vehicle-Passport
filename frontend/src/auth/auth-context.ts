@@ -12,6 +12,10 @@ export type AuthContextValue = {
     password: string
   }) => Promise<void>
   login: (input: { email: string; password: string }) => Promise<void>
+  loginAdministrator: (input: {
+    email: string
+    password: string
+  }) => Promise<void>
   logout: () => Promise<void>
 }
 

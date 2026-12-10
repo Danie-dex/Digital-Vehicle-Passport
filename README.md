@@ -84,13 +84,9 @@ may be blocked by browser privacy settings.
 The authentication endpoints have separate limits of five registration or
 login attempts per 15 minutes, in addition to the general API limit.
 
-Seed the system roles with `npm run db:seed`. To bootstrap the first
-administrator, register the account first, then run this operator-only command
-from `backend/`:
-
-```powershell
-npm run auth:grant-admin -- admin@example.com
-```
+Seed the system roles with `npm run db:seed`. Provision the first administrator
+with the dedicated one-time script described below. The script creates a new
+account and never promotes an existing account.
 
 Administrators can activate/deactivate accounts through
 `PATCH /api/auth/users/:userId/activation`; changes are recorded in the audit
@@ -247,6 +243,23 @@ the initial schema, `npm run db:seed` creates the system roles, and
 `npm run build` type-checks and builds the backend. The schema seed does not
 create a default administrator account.
 
+### Provisioning a separate administrator account
+
+The application does not create or promote administrator accounts automatically.
+To provision the first independent administrator, set `ADMIN_FULL_NAME`,
+`ADMIN_EMAIL`, and `ADMIN_PASSWORD` in a protected local environment, then run:
+
+```bash
+cd backend
+npm run auth:provision-admin
+```
+
+The script creates a new account with only the `ADMIN` role and refuses to
+continue if the supplied email already belongs to an account. Never set these
+variables in committed files or run the script against production without an
+explicitly approved deployment procedure. Remove the provisioning variables
+after the account is created.
+
 The backend integration suite uses the configured database and, when Storage
 is configured, uploads and removes temporary evidence objects. Run it against
 a development/test database and bucket, not production.
@@ -313,4 +326,5 @@ Before a new deployed environment receives traffic:
 4. Verify the private Supabase bucket and storage status.
 5. Deploy the registry contract and configure all blockchain values together.
 6. Run frontend/backend builds and all backend/contract tests.
-7. Create one operator/admin account using the existing secure grant-admin CLI.
+7. Provision one separate operator/admin account using the secure provisioning
+   script; do not use the public registration flow.

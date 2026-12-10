@@ -14,6 +14,7 @@
     "db:migrate": "prisma migrate dev --name init",
     "db:seed": "prisma db seed",
     "auth:grant-admin": "node src/scripts/grant-admin.ts",
+    "auth:provision-admin": "node src/scripts/provision-admin.ts",
     "storage:setup": "node src/scripts/setup-storage.ts",
     "storage:check": "node src/scripts/check-storage.ts"
   },
